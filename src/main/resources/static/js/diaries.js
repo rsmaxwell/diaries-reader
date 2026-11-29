@@ -53,6 +53,22 @@ document.documentElement.classList.add('js');
     const reader = document.querySelector('[data-month-reader]');
     if (!reader) return;
 
+    const transcript = reader.querySelector('.month-transcript');
+    const isFullMonthView = transcript?.dataset.calendarMonthView === 'true';
+    // Page Up/Down should move only the month transcript, never the heading
+    // or the source image. Native scrolling remains available inside the list.
+    window.addEventListener('keydown', event => {
+      if (!transcript || !window.matchMedia('(min-width: 48.001rem)').matches ||
+          event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+          (event.key !== 'PageDown' && event.key !== 'PageUp')) return;
+      const active = document.activeElement;
+      if (active?.closest('input, textarea, select, [contenteditable="true"], [data-viewer]')) return;
+      if (active === transcript || transcript.contains(active)) return; // native transcript scrolling
+      event.preventDefault();
+      transcript.scrollBy({ top: (event.key === 'PageDown' ? 1 : -1) * transcript.clientHeight * .9,
+                            behavior: 'instant' });
+    });
+
     const viewer = reader.querySelector('[data-viewer]');
     const surface = viewer.querySelector('[data-viewer-surface]');
     const svg = viewer.querySelector('[data-viewer-svg]');
@@ -60,12 +76,15 @@ document.documentElement.classList.add('js');
     const marquee = viewer.querySelector('[data-viewer-marquee]');
     const maskBase = viewer.querySelector('[data-viewer-mask-base]');
     const maskSelection = viewer.querySelector('[data-viewer-mask-selection]');
+    const maskOthers = viewer.querySelector('[data-viewer-mask-others]');
     const dimming = viewer.querySelector('[data-viewer-dimming]');
     const marqueeTargets = viewer.querySelector('[data-viewer-marquee-targets]');
     const pageName = viewer.querySelector('[data-page-name]');
+    const diaryName = viewer.querySelector('[data-diary-name]');
     const svgPageName = viewer.querySelector('[data-svg-page-name]');
     const message = viewer.querySelector('[data-viewer-message]');
     const fragments = Array.from(reader.querySelectorAll('[data-reader-fragment]'));
+    const pageMarquees = Array.from(reader.querySelectorAll('[data-page-marquee]'));
     const expandButton = viewer.querySelector('[data-viewer-expand]');
     const previousSlot = viewer.querySelector('[data-previous-slot]');
     const nextSlot = viewer.querySelector('[data-next-slot]');
@@ -78,7 +97,25 @@ document.documentElement.classList.add('js');
     let currentPageId = null;
     let previousPointer = null;
     let previousPinch = null;
-    let focusMode = true;
+    // The reader can navigate to a different historical-entry URL when an
+    // overlay belongs to a fragment outside the current transcript. Keep the
+    // chosen display mode for this browser tab across those page loads.
+    const displayModeKey = 'diaries-reader-show-all-marquees';
+    const readDisplayMode = () => {
+      try { return window.sessionStorage.getItem(displayModeKey) === 'true'; }
+      catch (_) { return false; }
+    };
+    const saveDisplayMode = (value) => {
+      try { window.sessionStorage.setItem(displayModeKey, String(value)); }
+      catch (_) { /* Reader still works when storage is unavailable. */ }
+    };
+    let showAllMarquees = readDisplayMode();
+    viewer.classList.toggle('is-show-all', showAllMarquees);
+    displayButton.textContent = showAllMarquees ? 'Show current' : 'Show all';
+    displayButton.setAttribute('aria-label', showAllMarquees
+      ? 'Show only the current source region'
+      : 'Show all source regions on this page');
+    displayButton.setAttribute('aria-pressed', String(showAllMarquees));
     let sourceImageState = 'idle';
     let selectionViewerMessage = '';
     let sourceRequestId = 0;
@@ -87,6 +124,7 @@ document.documentElement.classList.add('js');
       id: fragment.dataset.readerFragment,
       pageId: fragment.dataset.pageId,
       pageName: fragment.dataset.pageName,
+      diaryName: fragment.dataset.diaryName,
       imageUrl: fragment.dataset.imageUrl,
       pageWidth: number(fragment.dataset.pageWidth),
       pageHeight: number(fragment.dataset.pageHeight),
@@ -99,7 +137,9 @@ document.documentElement.classList.add('js');
         width: number(fragment.dataset.marqueeWidth),
         height: number(fragment.dataset.marqueeHeight)
       },
-      url: fragment.dataset.fragmentUrl
+      url: fragment.dataset.fragmentUrl,
+      previousUrl: fragment.dataset.previousUrl,
+      nextUrl: fragment.dataset.nextUrl
     });
     currentPageId = metadata(fragments[selectedIndex]).pageId;
 
@@ -166,7 +206,7 @@ document.documentElement.classList.add('js');
         fitPage();
         return;
       }
-      const margin = 0.2;
+      const margin = 0.05; // 5% of region dimensions on each side (previously 10%).
       const width = Math.max(data.rectangle.width * (1 + margin * 2), page.width / 12);
       const height = Math.max(data.rectangle.height * (1 + margin * 2), page.height / 12);
       view = {
@@ -212,12 +252,15 @@ document.documentElement.classList.add('js');
 
     const setNavigationLink = (slot, index, label, attribute) => {
       slot.replaceChildren();
-      if (index < 0 || index >= fragments.length) return;
+      const local = index >= 0 && index < fragments.length;
+      const current = metadata(fragments[selectedIndex]);
+      const externalUrl = attribute === 'data-previous-fragment' ? current.previousUrl : current.nextUrl;
+      if (!local && !externalUrl) return;
       const link = document.createElement('a');
-      link.href = metadata(fragments[index]).url;
+      link.href = local ? metadata(fragments[index]).url : externalUrl;
       link.textContent = label;
       link.setAttribute(attribute, '');
-      link.addEventListener('click', event => {
+      if (local) link.addEventListener('click', event => {
         event.preventDefault();
         selectFragment(index, true);
         fragments[index].scrollIntoView({ block: 'center' });
@@ -234,28 +277,48 @@ document.documentElement.classList.add('js');
 
     const renderMarqueeTargets = (selectedData) => {
       marqueeTargets.replaceChildren();
-      fragments.forEach((fragment, index) => {
-        const data = metadata(fragment);
-        if (!data.hasMarquee || data.pageId !== selectedData.pageId || index === selectedIndex) return;
+      maskOthers.replaceChildren();
+      if (!showAllMarquees) return;
+      pageMarquees.forEach(region => {
+        if (region.dataset.pageId !== selectedData.pageId ||
+            region.dataset.pageMarquee === selectedData.id) return;
+        const x = region.dataset.marqueeX;
+        const y = region.dataset.marqueeY;
+        const width = region.dataset.marqueeWidth;
+        const height = region.dataset.marqueeHeight;
+
+        const maskHole = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        maskHole.setAttribute('x', x);
+        maskHole.setAttribute('y', y);
+        maskHole.setAttribute('width', width);
+        maskHole.setAttribute('height', height);
+        maskHole.setAttribute('fill', 'black');
+        maskOthers.append(maskHole);
 
         const target = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
         target.classList.add('marquee-target');
-        target.setAttribute('x', data.rectangle.x);
-        target.setAttribute('y', data.rectangle.y);
-        target.setAttribute('width', data.rectangle.width);
-        target.setAttribute('height', data.rectangle.height);
-        target.setAttribute('role', 'button');
+        target.setAttribute('x', x);
+        target.setAttribute('y', y);
+        target.setAttribute('width', width);
+        target.setAttribute('height', height);
+        target.setAttribute('role', 'link');
         target.setAttribute('tabindex', '0');
-        target.setAttribute('aria-label', 'Select another transcribed passage');
+        target.setAttribute('aria-label', 'Open another transcribed passage');
+        const selectTarget = () => {
+          const localIndex = fragments.findIndex(fragment =>
+            fragment.dataset.readerFragment === region.dataset.pageMarquee);
+          if (localIndex >= 0) selectFromMarquee(localIndex);
+          else window.location.assign(region.dataset.fragmentUrl);
+        };
         target.addEventListener('pointerdown', event => event.stopPropagation());
         target.addEventListener('click', event => {
           event.stopPropagation();
-          selectFromMarquee(index);
+          selectTarget();
         });
         target.addEventListener('keydown', event => {
           if (event.key !== 'Enter' && event.key !== ' ') return;
           event.preventDefault();
-          selectFromMarquee(index);
+          selectTarget();
         });
         marqueeTargets.append(target);
       });
@@ -284,11 +347,23 @@ document.documentElement.classList.add('js');
       marquee.classList.toggle('is-unavailable', !data.hasMarquee);
       viewer.classList.toggle('has-selection', data.hasMarquee);
       fitSelectionButton.disabled = !data.hasMarquee;
-      displayButton.disabled = !data.hasMarquee;
+      displayButton.disabled = !pageMarquees.some(region => region.dataset.pageId === data.pageId);
     };
 
     const selectFragment = (index, addHistory) => {
       if (index < 0 || index >= fragments.length) return;
+      // A month or different historical day must become a normal canonical
+      // navigation; history must never point to entries absent from this DOM.
+      const target = metadata(fragments[index]);
+      const currentDay = window.location.pathname.match(/\/\d{4}\/\d{2}\/\d{2}(?:\/\d+)?$/)?.[0];
+      const targetDay = new URL(target.url, window.location.origin).pathname.match(/\/\d{4}\/\d{2}\/\d{2}/)?.[0];
+      // In the full-month view selecting a transcription only changes the
+      // source scan and selected marquee. The explicit Open entry link is the
+      // sole action that switches to a dated/individual-entry URL.
+      if (addHistory && !isFullMonthView && (!currentDay || !currentDay.startsWith(targetDay))) {
+        window.location.assign(target.url);
+        return;
+      }
       const previousData = selectedIndex >= 0 && selectedIndex < fragments.length
         ? metadata(fragments[selectedIndex])
         : null;
@@ -316,6 +391,7 @@ document.documentElement.classList.add('js');
       renderSelectedRegion(data);
       renderMarqueeTargets(data);
       pageName.textContent = data.pageName;
+      diaryName.textContent = data.diaryName || '';
       svgPageName.textContent = data.pageName;
       selectionViewerMessage = viewerMessageFor(data);
       renderViewerMessage();
@@ -330,7 +406,7 @@ document.documentElement.classList.add('js');
 
       setNavigationLink(previousSlot, index - 1, '← Previous fragment', 'data-previous-fragment');
       setNavigationLink(nextSlot, index + 1, 'Next fragment →', 'data-next-fragment');
-      if (addHistory) window.history.pushState({ fragmentId: data.id }, '', data.url);
+      if (addHistory && !isFullMonthView) window.history.pushState({ fragmentId: data.id }, '', data.url);
     };
 
     fragments.forEach((fragment, index) => {
@@ -357,15 +433,18 @@ document.documentElement.classList.add('js');
         if (action === 'fit-page') fitPage();
         if (action === 'fit-selection') fitSelection(metadata(fragments[selectedIndex]));
         if (action === 'toggle-display') {
-          focusMode = !focusMode;
-          viewer.classList.toggle('is-focus-mode', focusMode);
-          button.textContent = focusMode ? 'Use highlight style' : 'Use focus style';
-          button.setAttribute(
-            'aria-label',
-            focusMode
-              ? 'Use highlight style for the selected marquee'
-              : 'Use focus style for the selected marquee'
-          );
+          showAllMarquees = !showAllMarquees;
+          saveDisplayMode(showAllMarquees);
+          viewer.classList.toggle('is-show-all', showAllMarquees);
+          button.textContent = showAllMarquees ? 'Show current' : 'Show all';
+          button.setAttribute('aria-label', showAllMarquees
+            ? 'Show only the current source region'
+            : 'Show all source regions on this page');
+          button.setAttribute('aria-pressed', String(showAllMarquees));
+          renderMarqueeTargets(metadata(fragments[selectedIndex]));
+          // Every region on the physical page must be inside the viewport in
+          // Show all mode; retain the selected focus outline in both modes.
+          if (showAllMarquees) fitPage();
         }
         surface.focus();
       });
@@ -425,20 +504,16 @@ document.documentElement.classList.add('js');
       if (event.key === 'Escape' && viewer.classList.contains('is-expanded')) expandButton.click();
     });
     window.addEventListener('popstate', () => {
-      const fragmentId = new URL(window.location.href).searchParams.get('fragment');
+      const fragmentId = window.location.pathname.match(/\/(\d+)\/(\d{2})\/(\d{2})\/(\d+)$/)?.[4]
+        || new URL(window.location.href).searchParams.get('fragment');
       const index = fragments.findIndex(item => item.dataset.readerFragment === fragmentId);
-      selectFragment(index >= 0 ? index : 0, false);
+      if (index >= 0) selectFragment(index, false);
+      else if (fragments.length) selectFragment(0, false);
     });
     if ('ResizeObserver' in window) new ResizeObserver(() => updateViewBox()).observe(surface);
     selectFragment(selectedIndex, false);
     fitPage();
-    if (!new URL(window.location.href).searchParams.has('fragment')) {
-      window.history.replaceState(
-        { fragmentId: metadata(fragments[selectedIndex]).id },
-        '',
-        metadata(fragments[selectedIndex]).url
-      );
-    }
+
   };
 
   const initialiseLegacySourcePage = () => {

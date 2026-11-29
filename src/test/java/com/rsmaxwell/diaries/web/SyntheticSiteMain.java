@@ -3,6 +3,7 @@ package com.rsmaxwell.diaries.web;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.math.BigDecimal;
 import java.util.Base64;
 import java.util.concurrent.CountDownLatch;
 
@@ -13,6 +14,10 @@ import com.rsmaxwell.diaries.web.buildinfo.BuildInfo;
 import com.rsmaxwell.diaries.web.config.AppConfig;
 import com.rsmaxwell.diaries.web.http.WebServer;
 import com.rsmaxwell.diaries.web.model.ImageItem;
+import com.rsmaxwell.diaries.web.model.FragmentItem;
+import com.rsmaxwell.diaries.web.model.FragmentType;
+import com.rsmaxwell.diaries.web.model.MarqueeItem;
+import com.rsmaxwell.diaries.web.model.RectangleItem;
 import com.rsmaxwell.diaries.web.projection.ProjectionEvent;
 import com.rsmaxwell.diaries.web.projection.ProjectionService;
 
@@ -42,6 +47,7 @@ public final class SyntheticSiteMain {
 
         ProjectionService projection = TestData.readyMixedMediaProjection();
         addFileFailureFixtures(projection);
+        addDistributedMarqueeFixtures(projection);
         WebServer server = new WebServer(
                 config,
                 projection,
@@ -74,6 +80,55 @@ public final class SyntheticSiteMain {
                 640, 480, "78".repeat(32), "HTTP 404 file fixture", "Missing file fixture"))).join();
         projection.accept(new ProjectionEvent.UpsertFragment(
                 TestData.imageFragment(46, 14, 68L, "<p>Missing image file</p>"))).join();
+    }
+
+    /**
+     * Stable, deliberately scattered source regions make the Show all/Show current
+     * overlay behaviour obvious. These entries share physical page 22 but have
+     * distinct historical dates throughout September; the transcript remains
+     * the complete calendar-month list when /2026/09 is open.
+     */
+    private static void addDistributedMarqueeFixtures(ProjectionService projection) {
+        int[] days = {1, 2, 3, 12, 18, 24, 29};
+        int[][] rectangles = {
+                {420, 45, 235, 105}, {790, 35, 245, 140},
+                {385, 230, 285, 130}, {775, 245, 260, 145},
+                {85, 400, 290, 130}, {445, 515, 220, 115},
+                {795, 550, 285, 115}
+        };
+        for (int i = 0; i < days.length; i++) {
+            long fragmentId = 71 + i;
+            long marqueeId = 171 + i;
+            projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(
+                    fragmentId, 0, 2026, 9, days[i], BigDecimal.valueOf(fragmentId),
+                    "<p>Scattered source region " + (i + 1) + " (synthetic example)</p>",
+                    22L, FragmentType.MARQUEE, null, marqueeId))).join();
+            int[] r = rectangles[i];
+            projection.accept(new ProjectionEvent.UpsertMarquee(new MarqueeItem(
+                    marqueeId, 0, 22, fragmentId,
+                    new RectangleItem(r[0], r[1], r[2], r[3])))).join();
+        }
+
+        // Page 002 is intentionally a different physical scan. Give it its
+        // own independent cluster of regions so switching from page 001 while
+        // Show all is active clearly demonstrates page-scoped overlays.
+        int[] secondPageDays = {2, 10, 17, 28};
+        int[][] secondPageRectangles = {
+                {330, 80, 265, 105}, {690, 155, 290, 130},
+                {140, 395, 310, 140}, {690, 530, 280, 125}
+        };
+        for (int i = 0; i < secondPageDays.length; i++) {
+            long fragmentId = 81 + i;
+            long marqueeId = 181 + i;
+            projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(
+                    fragmentId, 0, 2026, 9, secondPageDays[i], BigDecimal.valueOf(fragmentId),
+                    "<p>Scattered page 002 region " + (i + 1) + " (synthetic example)</p>",
+                    23L, FragmentType.MARQUEE, null, marqueeId))).join();
+            int[] r = secondPageRectangles[i];
+            projection.accept(new ProjectionEvent.UpsertMarquee(new MarqueeItem(
+                    marqueeId, 0, 23, fragmentId,
+                    new RectangleItem(r[0], r[1], r[2], r[3])))).join();
+        }
     }
 
     private static HttpServer syntheticContentServer() throws IOException {

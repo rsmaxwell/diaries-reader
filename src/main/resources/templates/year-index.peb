@@ -1,0 +1,7 @@
+{% extends "layouts/base.peb" %}
+{% block content %}
+<header class="page-heading"><p class="eyebrow">Calendar archive</p><h1>{{ siteTitle }}</h1><p>{{ siteDescription }}</p></header>
+{% if empty %}<div class="notice"><p>No years are currently available.</p></div>{% else %}
+<nav aria-label="Calendar years"><ul class="card-list">{% for year in years %}<li><a class="card-link" href="{{ year.url }}">{{ year.label }}</a></li>{% endfor %}</ul></nav>
+{% endif %}
+{% endblock %}

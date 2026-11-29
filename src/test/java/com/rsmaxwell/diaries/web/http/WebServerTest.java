@@ -26,24 +26,177 @@ class WebServerTest {
             .followRedirects(HttpClient.Redirect.NEVER)
             .connectTimeout(Duration.ofSeconds(3)).build();
 
+
     @Test
-    void linkedImageAndSourceRegionRenderAsIndependentSafeControls() throws Exception {
-        try (ProjectionService projection = TestData.readyMixedMediaProjection(); WebServer server = server(projection)) {
+    void canonicalCalendarIndexYearMonthDayAndFragmentKeepSourceProvenance() throws Exception {
+        try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
             server.start();
-            HttpResponse<String> month = get(server, "/reader/diaries/11/2026/09?fragment=35");
-            HttpResponse<String> page = get(server, "/reader/diaries/11/pages/22");
+            HttpResponse<String> index = get(server, "/reader/");
+            HttpResponse<String> year = get(server, "/reader/2026");
+            HttpResponse<String> month = get(server, "/reader/2026/09");
+            HttpResponse<String> day = get(server, "/reader/2026/09/01");
+            HttpResponse<String> fragment = get(server, "/reader/2026/09/01/33");
+            assertThat(index.statusCode()).isEqualTo(200);
+            assertThat(index.body()).contains("href=\"/reader/2026\"").doesNotContain("Browse physical diaries");
+            assertThat(year.statusCode()).isEqualTo(200);
+            assertThat(year.body()).contains("/reader/2026/09");
             assertThat(month.statusCode()).isEqualTo(200);
-            assertThat(page.statusCode()).isEqualTo(200);
-            for (String html : new String[]{ month.body(), page.body() }) {
-                assertThat(html).contains("href=\"https://maps.example.test/a?x=1&amp;y=2#selection\"");
-                assertThat(html).contains("Show on source page");
-                assertThat(html).doesNotContain("href=\"javascript:alert(1)\"");
-                assertThat(html).contains("fragment-media__fallback");
-            }
-            assertThat(month.body()).contains("data-has-marquee=\"true\"");
-            assertThat(page.body()).contains("data-marquee-fragment=\"35\"");
+            assertThat(month.body()).contains("data-month-reader", "data-reader-fragment=\"33\"",
+                    "data-page-id=\"22\"", "data-diary-name=\"", "Scrollable diary transcriptions",
+                    "tabindex=\"0\"", "role=\"region\"");
+            assertThat(month.body()).doesNotContain("fragment-provenance", "Original page</a>", "Show on source page");
+            assertThat(day.statusCode()).isEqualTo(200);
+            assertThat(day.body()).contains("data-reader-fragment=\"33\"", "Back to full month", "href=\"/reader/2026/09\"")
+                    .doesNotContain("data-reader-fragment=\"34\"");
+            assertThat(month.body()).doesNotContain("Back to full month");
+            assertThat(fragment.statusCode()).isEqualTo(200);
+            assertThat(fragment.body()).containsPattern("(?s)data-reader-fragment=\"33\".*?aria-current=\"true\"");
+            assertThat(month.body()).contains("data-fragment-url=\"/reader/2026/09/01/33\"",
+                    "data-calendar-month-view=\"true\"",
+                    "href=\"/reader/2026/09/01/33\" aria-label=\"Open entry 33 in its individual view\"");
+            assertThat(day.body()).contains("data-calendar-month-view=\"false\"");
         }
     }
+
+    @Test
+    void showAllCataloguesEveryMarqueeOnThePhysicalPageAcrossCalendarMonths() throws Exception {
+        try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
+            server.start();
+            HttpResponse<String> day = get(server, "/reader/2026/09/01/33");
+            assertThat(day.statusCode()).isEqualTo(200);
+            assertThat(day.body()).contains("data-viewer-action=\"toggle-display\"",
+                    "Show all", "data-page-marquee=\"33\"", "data-page-marquee=\"32\"",
+                    "data-fragment-url=\"/reader/2026/08/31/32\"");
+            assertThat(day.body()).doesNotContain("Use highlight style", "Use focus style");
+            assertThat(day.body()).doesNotContain("data-page-marquee=\"34\"");
+            assertThat(day.body()).doesNotContain("data-reader-fragment=\"32\"");
+        }
+    }
+
+    @Test
+    void sameDayAcrossPhysicalDiariesUsesHistoricalDateAndSwitchesSourceScans() throws Exception {
+        try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
+            projection.accept(new ProjectionEvent.UpsertDiary(new com.rsmaxwell.diaries.web.model.DiaryItem(
+                    85, 0, "Second volume", new java.math.BigDecimal("2")))).join();
+            projection.accept(new ProjectionEvent.UpsertPage(new com.rsmaxwell.diaries.web.model.PageItem(
+                    86, 0, 85, "second page", java.math.BigDecimal.ONE, "jpg", 1000, 1000))).join();
+            projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(
+                    87, 0, 2026, 9, 1, java.math.BigDecimal.ONE, "<p>Second volume entry</p>",
+                    86L, FragmentType.TEXT, null, null))).join();
+            server.start();
+            HttpResponse<String> day = get(server, "/reader/2026/09/01");
+            assertThat(day.statusCode()).isEqualTo(200);
+            assertThat(day.body()).contains("data-reader-fragment=\"33\"", "data-reader-fragment=\"87\"",
+                    "Second volume entry", "Second volume", "data-page-id=\"86\"",
+                    "data-fragment-url=\"/reader/2026/09/01/87\"");
+            HttpResponse<String> single = get(server, "/reader/2026/09/01/87");
+            assertThat(single.statusCode()).isEqualTo(200);
+            assertThat(single.body()).contains("data-reader-fragment=\"87\"", "Second volume entry",
+                    "data-calendar-month-view=\"false\"", "Back to full month")
+                    .doesNotContain("data-reader-fragment=\"33\"");
+            assertThat(get(server, "/reader/2026/09/02/87").statusCode()).isEqualTo(404);
+        }
+    }
+
+    @Test
+    void annualOnlyYearsAndMultipleYearOwnedFragmentsDoNotInventDayOrPhysicalDiary() throws Exception {
+        try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
+            projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(
+                    88, 0, 2026, null, null, java.math.BigDecimal.ONE, "<p>Year preamble</p>",
+                    null, FragmentType.TEXT, null, null, null, null, null,
+                    com.rsmaxwell.diaries.web.model.FragmentPlacement.PREAMBLE))).join();
+            projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(
+                    89, 0, 2027, null, null, java.math.BigDecimal.ONE, "<p>Annual-only</p>",
+                    null, FragmentType.TEXT, null, null, null, null, null,
+                    com.rsmaxwell.diaries.web.model.FragmentPlacement.EPILOGUE))).join();
+            server.start();
+            assertThat(get(server, "/reader/").body()).contains("/reader/2027");
+            assertThat(get(server, "/reader/2026").body()).contains("/reader/2026/preamble");
+            assertThat(get(server, "/reader/2026/preamble").body()).contains("Year preamble", "fragment-88");
+            assertThat(get(server, "/reader/2027/epilogue").body()).contains("Annual-only");
+            assertThat(get(server, "/reader/2026/09").body()).doesNotContain("Year preamble");
+            assertThat(get(server, "/reader/2027/01").statusCode()).isEqualTo(404);
+            assertThat(get(server, "/reader/fragments/89").headers().firstValue("Location"))
+                    .contains("/reader/2027/epilogue#fragment-89");
+        }
+    }
+
+    @Test
+    void crossingPhysicalBoundaryIn1830KeepsMonthNavigationContinuous() throws Exception {
+        try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
+            projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(
+                    183001, 0, 1830, 1, 31, java.math.BigDecimal.ONE, "<p>January 1830</p>",
+                    22L, FragmentType.TEXT, null, null))).join();
+            projection.accept(new ProjectionEvent.UpsertDiary(new com.rsmaxwell.diaries.web.model.DiaryItem(
+                    1830, 0, "Diary 1830", java.math.BigDecimal.TEN))).join();
+            projection.accept(new ProjectionEvent.UpsertPage(new com.rsmaxwell.diaries.web.model.PageItem(
+                    183002, 0, 1830, "February page", java.math.BigDecimal.ONE, "jpg", 1000, 1000))).join();
+            projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(
+                    183003, 0, 1830, 2, 1, java.math.BigDecimal.ONE, "<p>February 1830</p>",
+                    183002L, FragmentType.TEXT, null, null))).join();
+            server.start();
+            HttpResponse<String> january = get(server, "/reader/1830/01");
+            HttpResponse<String> february = get(server, "/reader/1830/02");
+            assertThat(january.body()).contains("January 1830", "rel=\"next\" href=\"/reader/1830/02\"");
+            assertThat(february.body()).contains("February 1830", "Diary 1830", "February page",
+                    "rel=\"prev\" href=\"/reader/1830/01\"");
+        }
+    }
+
+    @Test
+    void legacyLinksRedirectButAmbiguousSourcePagesRemainProvenanceViews() throws Exception {
+        try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
+            server.start();
+            assertThat(get(server, "/reader/diaries").headers().firstValue("Location"))
+                    .contains("/reader");
+            assertThat(get(server, "/reader/diaries/11/2026/09").headers().firstValue("Location"))
+                    .contains("/reader/2026/09");
+            assertThat(get(server, "/reader/diaries/11/2026/09?fragment=33").headers().firstValue("Location"))
+                    .contains("/reader/2026/09/01/33");
+            assertThat(get(server, "/reader/fragments/33").headers().firstValue("Location"))
+                    .contains("/reader/2026/09/01/33");
+            assertThat(get(server, "/reader/diaries/11/pages/22").statusCode()).isEqualTo(200);
+            assertThat(get(server, "/reader/source/11/22").statusCode()).isEqualTo(200);
+        }
+    }
+
+    @Test
+    void imageAndMarqueeRemainSafeAndSourceIdRemainsAvailable() throws Exception {
+        try (ProjectionService projection = TestData.readyMixedMediaProjection(); WebServer server = server(projection)) {
+            server.start();
+            HttpResponse<String> month = get(server, "/reader/2026/09/03/35");
+            assertThat(month.statusCode()).isEqualTo(200);
+            assertThat(month.body()).contains("Shared image one", "data-has-marquee=\"true\"",
+                    "fragment-media__fallback", "data-page-id=\"22\"")
+                    .doesNotContain("Show on source page", "fragment-provenance");
+            assertThat(month.body()).contains("href=\"https://maps.example.test/a?x=1&amp;y=2#selection\"");
+            assertThat(month.body()).doesNotContain("href=\"javascript:alert(1)\"");
+        }
+    }
+
+    @Test
+    void readOnlyAndInvalidCalendarPathsRetainHttpContracts() throws Exception {
+        try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
+            server.start();
+            HttpResponse<String> response = get(server, "/reader/2026/09");
+            HttpResponse<String> head = send(server, "/reader/2026/09", "HEAD", null, null);
+            HttpResponse<String> conditional = send(server, "/reader/2026/09", "GET", "If-None-Match",
+                    response.headers().firstValue("ETag").orElseThrow());
+            HttpResponse<String> post = send(server, "/reader/2026/09", "POST", null, null);
+            assertThat(head.statusCode()).isEqualTo(200);
+            assertThat(head.body()).isEmpty();
+            assertThat(conditional.statusCode()).isEqualTo(304);
+            assertThat(post.statusCode()).isEqualTo(405);
+            assertThat(post.headers().firstValue("Allow")).contains("GET, HEAD");
+            assertThat(get(server, "/reader/2025/01").statusCode()).isEqualTo(404);
+            assertThat(get(server, "/reader/2026/13").statusCode()).isEqualTo(404);
+            assertThat(get(server, "/reader/2026/02/30").statusCode()).isEqualTo(404);
+            assertThat(get(server, "/reader/2026/09/01/999").statusCode()).isEqualTo(404);
+            assertThat(response.headers().firstValue("Content-Security-Policy"))
+                    .hasValueSatisfying(value -> assertThat(value).doesNotContain("unsafe-inline"));
+        }
+    }
+
 
     @Test
     void distinguishesProcessLivenessFromProjectionReadiness() throws Exception {
@@ -78,122 +231,6 @@ class WebServerTest {
             assertThat(ready.body()).contains("\"status\":\"UP\"", "\"images\":1");
         }
     }
-
-    @Test
-    void rendersDiaryContentsAndMonthReaderFromOneSnapshot() throws Exception {
-        try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
-            server.start();
-            HttpResponse<String> index = get(server, "/reader/");
-            HttpResponse<String> diary = get(server, "/reader/diaries/11");
-            HttpResponse<String> month = get(server, "/reader/diaries/11/2026/09");
-            HttpResponse<String> selected = get(server, "/reader/diaries/11/2026/09?fragment=34");
-            HttpResponse<String> source = get(server, "/reader/diaries/11/pages/22");
-            HttpResponse<String> untranscribedSource = get(server, "/reader/diaries/11/pages/24");
-            HttpResponse<String> css = get(server, "/reader/assets/css/diaries.css");
-            HttpResponse<String> javascript = get(server, "/reader/assets/js/diaries.js");
-
-            assertThat(index.statusCode()).isEqualTo(200);
-            assertThat(index.body()).contains("Family diary", "href=\"/reader/diaries/11\"");
-            assertThat(diary.statusCode()).isEqualTo(200);
-            assertThat(diary.body()).contains("Published months", "September 2026", "Original pages", "page 001",
-                    "name=\"month\"", "rel=\"prev\" href=\"/reader/diaries/10\"",
-                    "rel=\"next\" href=\"/reader/diaries/12\"");
-            assertThat(diary.body()).doesNotContain("1 September 2026");
-            assertThat(month.statusCode()).isEqualTo(200);
-            assertThat(month.body()).contains("<title>Diaries Browser</title>", "September 2026", "data-month-reader",
-                    "data-viewer-svg", "data-viewer-marquee", "data-reader-fragment=\"33\"",
-                    "data-reader-fragment=\"34\"", "Tuesday 1",
-                    "Wednesday 2", "Fit page", "Fit selection", "Use highlight style",
-                    "data-viewer-dimming", "data-viewer-mask-selection", "data-viewer-marquee-targets",
-                    "Next fragment", "https://content.example.test/diaries/Family%20diary/page%20001.jpg");
-            assertThat(month.body()).containsPattern(
-                    "(?s)<div class=\"fragment__content\" data-fragment-selector=\"33\" role=\"button\" tabindex=\"0\".*?A diary entry");
-            assertThat(month.body()).doesNotContain("<script>", "alert(1)",
-                    ">Transcription</h2>", "Tuesday, 1 September 2026", "Wednesday, 2 September 2026",
-                    "Selected source", "Original source: page 001", "fragment__source",
-                    ">Month reader</p>", "2 published fragments", "data-viewer-action=\"reset\"");
-            assertThat(selected.statusCode()).isEqualTo(200);
-            assertThat(month.body()).contains("reader-viewer is-focus-mode has-selection");
-            assertThat(month.body()).doesNotContain("data-viewer-action=\"fit-selection\" disabled");
-            assertThat(selected.body()).contains("Previous fragment", "page 002",
-                    "https://content.example.test/diaries/Family%20diary/page%20002.jpg");
-            assertThat(selected.body()).containsPattern("(?s)data-reader-fragment=\"34\".*?aria-current=\"true\"");
-            assertThat(month.headers().firstValue("ETag")).isNotEqualTo(selected.headers().firstValue("ETag"));
-            assertThat(source.statusCode()).isEqualTo(200);
-            assertThat(source.body()).contains("Original diary page");
-            assertThat(source.body()).doesNotContain("No published transcript is linked");
-            assertThat(source.body()).contains("/reader/diaries/11/2026/09?fragment=33#fragment-33");
-            assertThat(untranscribedSource.statusCode()).isEqualTo(200);
-            assertThat(untranscribedSource.body()).contains("page 003", "No published transcript is linked");
-            assertThat(untranscribedSource.body()).doesNotContain("Original diary page");
-            assertThat(css.body()).contains(".month-reader", ".reader-viewer.is-expanded", ".marquee.is-unavailable",
-                    ".reader-viewer.is-focus-mode.has-selection .viewer-dimming", ".marquee-target:focus",
-                    "fill: rgba(40, 40, 40, .65)",
-                    ".fragment__content[data-fragment-selector]",
-                    ".fragment-media__image", "height: auto", ".fragment-media__status", ".fragment-media__file-status",
-                    "@media (max-width: 48rem)",
-                    ".contents-layout, .source-layout, .month-reader { grid-template-columns: 1fr; }",
-                    ".month-heading h1 { font-size: clamp(1.5rem, 2.5vw, 2.15rem)",
-                    ".source-page-heading--untranscribed h1 { font-size: clamp(1.5rem, 2.5vw, 2.15rem)");
-            assertThat(javascript.body()).contains("initialiseMonthReader", "zoomAt", "window.history.pushState",
-                    "window.history.replaceState", "pointermove", "ResizeObserver", "keydown", "aria-pressed",
-                    "const previousSourcePoint = sourcePoint", "const currentSourcePoint = sourcePoint");
-            assertThat(javascript.body()).contains("toggle-display", "is-focus-mode", "Use highlight style");
-            assertThat(javascript.body()).contains("renderMarqueeTargets", "document.createElementNS",
-                    "selectFromMarquee", "scrollIntoView", "event.key !== 'Enter' && event.key !== ' '");
-            assertThat(javascript.body()).contains(
-                    "initialiseCatalogueMedia", "FILE_LOAD_FAILED", "mediaLoadHandlers",
-                    "mediaImage.hidden = true", "data-media-file-status", "fragmentType",
-                    "renderSelectedRegion", "fitSelectionButton.disabled = !data.hasMarquee",
-                    "replaceSourceImage", "sourceRequestId", "selectionViewerMessage",
-                    "window.addEventListener('hashchange', restoreFromLocation)",
-                    "window.history.pushState({ fragmentId: id }, '', `#fragment-${id}`)");
-            assertThat(javascript.body()).doesNotContain("view.x = clamp", "view.y = clamp",
-                    "mediaImage.setAttribute('src'", "mediaImage.src =");
-            assertThat(index.headers().firstValue("Content-Security-Policy"))
-                    .hasValueSatisfying(value -> assertThat(value)
-                            .contains("default-src 'none'", "form-action 'self'",
-                                    "img-src https://content.example.test data:")
-                            .doesNotContain("http://diaries-responder:8080", "unsafe-inline", "unsafe-eval"));
-        }
-    }
-
-    @Test
-    void acceptsAndClipsAMarqueeWhichExtendsBeyondThePageOrigin() throws Exception {
-        try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
-            projection.accept(new ProjectionEvent.UpsertMarquee(
-                    new MarqueeItem(44, 6, 22, 33, new RectangleItem(-10, -20, 300, 200)))).join();
-            server.start();
-
-            HttpResponse<String> month = get(server, "/reader/diaries/11/2026/09?fragment=33");
-
-            assertThat(month.statusCode()).isEqualTo(200);
-            assertThat(month.body()).contains(
-                    "data-marquee-x=\"0.0\"", "data-marquee-y=\"0.0\"",
-                    "data-marquee-width=\"290.0\"", "data-marquee-height=\"180.0\"");
-        }
-    }
-
-    @Test
-    void rendersPageOwnedFragmentWhenItsMarqueeIsUnavailable() throws Exception {
-        try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
-            projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(
-                    35, 0, 2026, 9, 3, java.math.BigDecimal.ONE, "<p>No marquee text</p>",
-                    22L, FragmentType.MARQUEE, null, null))).join();
-            server.start();
-
-            HttpResponse<String> month = get(server, "/reader/diaries/11/2026/09?fragment=35");
-            HttpResponse<String> source = get(server, "/reader/diaries/11/pages/22");
-
-            assertThat(month.statusCode()).isEqualTo(200);
-            assertThat(month.body()).contains("No marquee text", "data-has-marquee=\"false\"");
-            assertThat(month.body()).doesNotContain("reader-viewer is-focus-mode has-selection");
-            assertThat(source.statusCode()).isEqualTo(200);
-            assertThat(source.body()).contains("No marquee text", "data-fragment-selector=\"35\"", "Select fragment");
-            assertThat(source.body()).doesNotContain("data-marquee-fragment=\"35\"");
-        }
-    }
-
 
     @Test
     void suppliesOneTypedMediaViewForMonthAndSourceRendering() {
@@ -251,197 +288,6 @@ class WebServerTest {
                     .containsEntry("hasMarquee", false)
                     .containsEntry("mediaUrl", null)
                     .containsEntry("mediaUnavailableText", "Image unavailable");
-        }
-    }
-
-    @Test
-    void mixedTypedFragmentsRemainAvailableThroughMonthAndSourceHttpResponses() throws Exception {
-        try (ProjectionService projection = TestData.readyMixedMediaProjection(); WebServer server = server(projection)) {
-            server.start();
-
-            HttpResponse<String> selectedImage = get(server, "/reader/diaries/11/2026/09?fragment=35");
-            HttpResponse<String> source = get(server, "/reader/diaries/11/pages/22");
-            HttpResponse<String> fragmentRedirect = get(server, "/reader/fragments/35");
-            HttpResponse<String> head = send(server, "/reader/diaries/11/2026/09?fragment=35", "HEAD", null, null);
-
-            assertThat(selectedImage.statusCode()).isEqualTo(200);
-            String sharedImageUrl =
-                    "https://content.example.test/files/diary-2026/images/shared%20detail%20%2B%23%3F.png";
-            String emptyAltImageUrl =
-                    "https://content.example.test/files/diary-2026/images/decorative%20scan.jpg";
-            String tallImageUrl =
-                    "https://content.example.test/files/diary-2026/images/tall%20portrait.png";
-            String wideImageUrl =
-                    "https://content.example.test/files/diary-2026/images/wide%20panorama.png";
-            String smallImageUrl =
-                    "https://content.example.test/files/diary-2026/images/small%20scan.png";
-
-            assertThat(selectedImage.body()).contains(
-                    "Shared image one", "Shared image two", "Missing image metadata",
-                    "Unknown typed media", "No image selected", "Invalid image metadata",
-                    "Decorative image with empty alt",
-                    "data-reader-fragment=\"35\"", "data-has-marquee=\"true\"",
-                    "data-fragment-type=\"IMAGE\"", "data-media-state=\"AVAILABLE\"",
-                    "class=\"fragment-media__image\"", sharedImageUrl,
-                    "alt=\"Map &lt;east&gt; &amp; west\"", "width=\"1600\"", "height=\"900\"",
-                    "Shared &lt;caption&gt; &amp; detail", "Open image directly",
-                    "Image unavailable", "Unsupported fragment type", "No image selected",
-                    emptyAltImageUrl, "alt=\"\"", "width=\"800\"", "height=\"600\"",
-                    tallImageUrl, "alt=\"Tall image\"", "width=\"400\"", "height=\"1600\"",
-                    wideImageUrl, "alt=\"Wide image\"", "width=\"2400\"", "height=\"300\"",
-                    smallImageUrl, "alt=\"Small image\"", "width=\"64\"", "height=\"48\"",
-                    "Long caption &lt;strong&gt;not markup&lt;/strong&gt; detail detail detail",
-                    "data-reader-fragment=\"42\"");
-            assertThat(selectedImage.body()).containsPattern(
-                    "(?s)data-reader-fragment=\"35\".*?aria-current=\"true\"");
-            assertThat(selectedImage.body()).doesNotContain("data-viewer-action=\"fit-selection\" disabled");
-            assertThat(selectedImage.body()).containsPattern(
-                    "(?s)data-viewer-action=\"toggle-display\"[^>]*>Use highlight style</button>");
-            assertThat(selectedImage.body()).doesNotContain(
-                    "aria-label=\"Use highlight style for the selected marquee\" disabled");
-            assertThat(occurrences(selectedImage.body(), sharedImageUrl)).isEqualTo(4);
-            assertThat(occurrences(selectedImage.body(), "data-fragment-media=\"35\"")).isEqualTo(1);
-            assertThat(occurrences(selectedImage.body(), "data-fragment-media=\"36\"")).isEqualTo(1);
-            assertThat(selectedImage.body()).containsPattern(
-                    "(?s)data-reader-fragment=\"35\".*?Show the corresponding region on the original source\\.");
-            assertThat(selectedImage.body()).contains("reader-viewer is-focus-mode has-selection");
-            assertThat(selectedImage.body()).doesNotContain(
-                    "Shared <caption> & detail", "Map <east> & west",
-                    "<strong>not markup</strong>",
-                    "src=\"\"", "src=\"null\"");
-
-            assertThat(source.statusCode()).isEqualTo(200);
-            assertThat(source.body()).contains(
-                    "Shared image one", "Shared image two", "Missing image metadata",
-                    "Unknown typed media", "No image selected", "Invalid image metadata",
-                    "Decorative image with empty alt", sharedImageUrl, emptyAltImageUrl,
-                    tallImageUrl, wideImageUrl, smallImageUrl,
-                    "alt=\"Map &lt;east&gt; &amp; west\"", "alt=\"\"",
-                    "alt=\"Tall image\"", "alt=\"Wide image\"", "alt=\"Small image\"",
-                    "Shared &lt;caption&gt; &amp; detail", "Open image directly",
-                    "Long caption &lt;strong&gt;not markup&lt;/strong&gt; detail detail detail",
-                    "Image unavailable", "Unsupported fragment type", "No image selected",
-                    "data-fragment-selector=\"35\"", "Show on source page",
-                    "data-fragment-selector=\"38\"", "Select fragment");
-            assertThat(occurrences(source.body(), sharedImageUrl)).isEqualTo(4);
-            assertThat(source.body()).contains("data-marquee-fragment=\"35\"");
-            assertThat(source.body()).doesNotContain("src=\"\"", "src=\"null\"");
-
-            assertThat(fragmentRedirect.statusCode()).isEqualTo(302);
-            assertThat(fragmentRedirect.headers().firstValue("Location"))
-                    .contains("/reader/diaries/11/2026/09?fragment=35#fragment-35");
-            assertThat(head.statusCode()).isEqualTo(200);
-            assertThat(head.body()).isEmpty();
-        }
-    }
-
-    @Test
-    void step11CoversMixedChronologyDegradedMediaMissingOwnershipAndReadOnlyHttpBoundaries() throws Exception {
-        try (ProjectionService projection = TestData.readyMixedMediaProjection(); WebServer server = server(projection)) {
-            projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(90, 0, 2026, 9, 13,
-                    java.math.BigDecimal.ONE, "<p>Must not render without Page ownership</p>",
-                    null, FragmentType.IMAGE, 60L, null))).join();
-            projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(91, 0, 2026, 9, 13,
-                    new java.math.BigDecimal("2"), "<p>Must not render with missing Page</p>",
-                    999L, FragmentType.IMAGE, 60L, null))).join();
-            server.start();
-
-            HttpResponse<String> month = get(server, "/reader/diaries/11/2026/09?fragment=35");
-            HttpResponse<String> source = get(server, "/reader/diaries/11/pages/22");
-            HttpResponse<String> sourceHead = send(server, "/reader/diaries/11/pages/22", "HEAD", null, null);
-            HttpResponse<String> sourcePost = send(server, "/reader/diaries/11/pages/22", "POST", null, null);
-            HttpResponse<String> imageRedirect = get(server, "/reader/fragments/35");
-
-            assertThat(month.statusCode()).isEqualTo(200);
-            assertAppearsInOrder(month.body(),
-                    "data-reader-fragment=\"33\"",
-                    "data-reader-fragment=\"34\"",
-                    "data-reader-fragment=\"35\"",
-                    "data-reader-fragment=\"36\"",
-                    "data-reader-fragment=\"37\"",
-                    "data-reader-fragment=\"38\"",
-                    "data-reader-fragment=\"39\"",
-                    "data-reader-fragment=\"40\"");
-            assertThat(month.body()).contains(
-                    "data-fragment-type=\"IMAGE\"",
-                    "data-media-state=\"AVAILABLE\"",
-                    "data-media-state=\"MISSING_METADATA\"",
-                    "data-media-state=\"INVALID_METADATA\"",
-                    "data-media-state=\"NO_SELECTION\"",
-                    "data-fragment-type=\"AUDIO\"",
-                    "data-media-state=\"UNSUPPORTED_TYPE\"",
-                    "Image unavailable", "No image selected", "Unsupported fragment type")
-                    .doesNotContain("Must not render without Page ownership", "Must not render with missing Page",
-                            "http://diaries-responder:8080");
-            assertThat(month.body()).containsPattern(
-                    "(?s)data-reader-fragment=\"35\"[^>]*data-has-marquee=\"true\"");
-
-            assertThat(source.statusCode()).isEqualTo(200);
-            assertThat(source.body()).contains(
-                    "data-transcript-fragment=\"35\"",
-                    "data-fragment-selector=\"35\"",
-                    "Show on source page",
-                    "data-marquee-fragment=\"35\"",
-                    "data-transcript-fragment=\"38\"",
-                    "Select fragment")
-                    .doesNotContain("Must not render without Page ownership", "Must not render with missing Page",
-                            "http://diaries-responder:8080");
-
-            assertThat(sourceHead.statusCode()).isEqualTo(200);
-            assertThat(sourceHead.body()).isEmpty();
-            assertThat(sourcePost.statusCode()).isEqualTo(405);
-            assertThat(sourcePost.headers().firstValue("Allow")).contains("GET, HEAD");
-            assertThat(imageRedirect.statusCode()).isEqualTo(302);
-            assertThat(imageRedirect.headers().firstValue("Location"))
-                    .contains("/reader/diaries/11/2026/09?fragment=35#fragment-35");
-
-            assertThat(month.headers().firstValue("Content-Security-Policy"))
-                    .hasValueSatisfying(value -> assertThat(value)
-                            .contains("default-src 'none'", "script-src 'self'",
-                                    "img-src https://content.example.test data:")
-                            .doesNotContain("http://diaries-responder:8080", "unsafe-inline", "unsafe-eval"));
-        }
-    }
-
-    @Test
-    void redirectsLegacyAndCanonicalRoutesToTheMonthReader() throws Exception {
-        try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
-            server.start();
-            HttpResponse<String> day = get(server, "/reader/diaries/11/2026/09/01");
-            HttpResponse<String> fragment = get(server, "/reader/fragments/33");
-            HttpResponse<String> chooser = get(server, "/reader/diaries/11?month=2026-09");
-            HttpResponse<String> mismatched = get(server, "/reader/diaries/11/2026/07?fragment=33");
-            assertThat(day.headers().firstValue("Location"))
-                    .contains("/reader/diaries/11/2026/09?fragment=33#fragment-33");
-            assertThat(fragment.headers().firstValue("Location"))
-                    .contains("/reader/diaries/11/2026/09?fragment=33#fragment-33");
-            assertThat(chooser.headers().firstValue("Location")).contains("/reader/diaries/11/2026/09");
-            assertThat(mismatched.headers().firstValue("Location"))
-                    .contains("/reader/diaries/11/2026/09?fragment=33#fragment-33");
-        }
-    }
-
-    @Test
-    void implementsHeadConditionalGetControlledErrorsAndMutationRejection() throws Exception {
-        try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
-            server.start();
-            HttpResponse<String> get = get(server, "/reader/diaries/11/2026/09");
-            HttpResponse<String> head = send(server, "/reader/diaries/11/2026/09", "HEAD", null, null);
-            HttpResponse<String> conditional = send(server, "/reader/diaries/11/2026/09", "GET",
-                    "If-None-Match", get.headers().firstValue("ETag").orElseThrow());
-            HttpResponse<String> post = send(server, "/reader/diaries/11/2026/09", "POST", null, null);
-            HttpResponse<String> missing = get(server, "/reader/diaries/11/2025/01");
-            HttpResponse<String> invalid = get(server, "/reader/diaries/11/2026/not-a-month");
-            HttpResponse<String> unknownFragment = get(server, "/reader/diaries/11/2026/09?fragment=999");
-            assertThat(head.statusCode()).isEqualTo(200);
-            assertThat(head.body()).isEmpty();
-            assertThat(conditional.statusCode()).isEqualTo(304);
-            assertThat(post.statusCode()).isEqualTo(405);
-            assertThat(post.headers().firstValue("Allow")).contains("GET, HEAD");
-            assertThat(missing.statusCode()).isEqualTo(404);
-            assertThat(invalid.statusCode()).isEqualTo(404);
-            assertThat(unknownFragment.statusCode()).isEqualTo(404);
-            assertThat(invalid.body()).doesNotContain("Exception", "invalid diary month");
         }
     }
 

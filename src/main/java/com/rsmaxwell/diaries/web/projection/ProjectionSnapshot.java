@@ -49,6 +49,9 @@ public final class ProjectionSnapshot {
     private final Map<DiaryYearPlacementKey, List<FragmentItem>> annualFragments;
     private final Map<DiaryMonthKey, List<ResolvedFragment>> fragmentsByDiaryAndMonth;
     private final Map<Long, List<YearMonth>> monthsByDiaryId;
+    private final Map<YearMonth, List<ResolvedFragment>> calendarMonths;
+    private final List<YearMonth> orderedCalendarMonths;
+    private final List<Integer> calendarYears;
     private final Map<Long, ResolvedFragment> resolvedFragmentsById;
     private final RelationshipDiagnostics relationshipDiagnostics;
     private final SourceConnectionState sourceConnectionState;
@@ -69,6 +72,9 @@ public final class ProjectionSnapshot {
             Map<DiaryYearPlacementKey, List<FragmentItem>> annualFragments,
             Map<DiaryMonthKey, List<ResolvedFragment>> fragmentsByDiaryAndMonth,
             Map<Long, List<YearMonth>> monthsByDiaryId,
+            Map<YearMonth, List<ResolvedFragment>> calendarMonths,
+            List<YearMonth> orderedCalendarMonths,
+            List<Integer> calendarYears,
             Map<Long, ResolvedFragment> resolvedFragmentsById,
             RelationshipDiagnostics relationshipDiagnostics,
             SourceConnectionState sourceConnectionState) {
@@ -87,6 +93,9 @@ public final class ProjectionSnapshot {
         this.annualFragments = copyLists(annualFragments);
         this.fragmentsByDiaryAndMonth = copyLists(fragmentsByDiaryAndMonth);
         this.monthsByDiaryId = copyLists(monthsByDiaryId);
+        this.calendarMonths = copyLists(calendarMonths);
+        this.orderedCalendarMonths = List.copyOf(orderedCalendarMonths);
+        this.calendarYears = List.copyOf(calendarYears);
         this.resolvedFragmentsById = Map.copyOf(resolvedFragmentsById);
         this.relationshipDiagnostics = relationshipDiagnostics;
         this.sourceConnectionState = sourceConnectionState;
@@ -136,6 +145,7 @@ public final class ProjectionSnapshot {
         Map<Long, TreeSet<LocalDate>> mutableDatesByDiary = new HashMap<>();
         Map<DiaryYearPlacementKey, List<FragmentItem>> annual = new HashMap<>();
         Map<DiaryMonthKey, List<ResolvedFragment>> fragmentsByMonth = new HashMap<>();
+        Map<YearMonth, List<ResolvedFragment>> calendarMonths = new HashMap<>();
         Map<Long, TreeSet<YearMonth>> mutableMonthsByDiary = new HashMap<>();
         int fragmentsWithoutPageId = 0;
         int fragmentsWithMissingPage = 0;
@@ -265,12 +275,24 @@ public final class ProjectionSnapshot {
             fragmentsByMonth.computeIfAbsent(new DiaryMonthKey(diary.id(), month), ignored -> new ArrayList<>())
                     .add(resolved);
             mutableMonthsByDiary.computeIfAbsent(diary.id(), ignored -> new TreeSet<>()).add(month);
+            calendarMonths.computeIfAbsent(month, ignored -> new ArrayList<>()).add(resolved);
         }
         fragmentsByDay.values().forEach(items -> items.sort(FRAGMENT_ORDER));
         annual.values().forEach(items -> items.sort(FRAGMENT_ORDER));
         fragmentsByMonth.values().forEach(items -> items.sort(
                 Comparator.comparing((ResolvedFragment value) -> value.fragment().date())
                         .thenComparing(ResolvedFragment::fragment, FRAGMENT_ORDER)));
+
+        Comparator<ResolvedFragment> calendarOrder = Comparator
+                .comparing((ResolvedFragment value) -> value.fragment().date())
+                .thenComparing(value -> value.diary(), DIARY_ORDER)
+                .thenComparing(value -> value.page(), PAGE_ORDER)
+                .thenComparing(value -> value.fragment(), FRAGMENT_ORDER);
+        calendarMonths.values().forEach(items -> items.sort(calendarOrder));
+        List<YearMonth> orderedCalendarMonths = calendarMonths.keySet().stream().sorted().toList();
+        TreeSet<Integer> calendarYears = new TreeSet<>();
+        orderedCalendarMonths.forEach(month -> calendarYears.add(month.getYear()));
+        annual.keySet().forEach(key -> calendarYears.add(key.year()));
 
         Map<Long, List<LocalDate>> datesByDiary = new HashMap<>();
         mutableDatesByDiary.forEach((id, dates) -> datesByDiary.put(id, List.copyOf(dates)));
@@ -313,6 +335,9 @@ public final class ProjectionSnapshot {
                 annual,
                 fragmentsByMonth,
                 monthsByDiary,
+                calendarMonths,
+                orderedCalendarMonths,
+                List.copyOf(calendarYears),
                 resolvedFragments,
                 diagnostics,
                 connectionState);
@@ -402,9 +427,42 @@ public final class ProjectionSnapshot {
         return pagesByDiaryId.getOrDefault(diaryId, List.of());
     }
 
-    public List<FragmentItem> annualFragments(long diaryId, int year, FragmentPlacement placement) {
+    public List<FragmentItem> annualFragments(int year, FragmentPlacement placement) {
         if (placement == FragmentPlacement.DATED) return List.of();
         return annualFragments.getOrDefault(new DiaryYearPlacementKey(year, placement), List.of());
+    }
+
+    public List<Integer> calendarYears() { return calendarYears; }
+
+    public List<YearMonth> calendarMonths() { return orderedCalendarMonths; }
+
+    public List<YearMonth> monthsForYear(int year) {
+        return orderedCalendarMonths.stream().filter(month -> month.getYear() == year).toList();
+    }
+
+    public List<ResolvedFragment> fragmentsForCalendarMonth(YearMonth month) {
+        return calendarMonths.getOrDefault(month, List.of());
+    }
+
+    public List<LocalDate> datesForCalendarMonth(YearMonth month) {
+        return fragmentsForCalendarMonth(month).stream()
+                .map(item -> item.fragment().date()).distinct().toList();
+    }
+
+    public List<ResolvedFragment> fragmentsForCalendarDay(LocalDate date) {
+        return fragmentsForCalendarMonth(YearMonth.from(date)).stream()
+                .filter(item -> item.fragment().date().equals(date)).toList();
+    }
+
+    public List<ResolvedFragment> fragmentsForCalendarYear(int year) {
+        return monthsForYear(year).stream().flatMap(month -> fragmentsForCalendarMonth(month).stream()).toList();
+    }
+
+    public Optional<FragmentItem> annualFragment(long fragmentId) {
+        FragmentItem fragment = fragmentsById.get(fragmentId);
+        return fragment != null && fragment.placement() != FragmentPlacement.DATED
+                && annualFragments(fragment.year(), fragment.placement()).contains(fragment)
+                ? Optional.of(fragment) : Optional.empty();
     }
 
     public List<LocalDate> datesForDiary(long diaryId) {

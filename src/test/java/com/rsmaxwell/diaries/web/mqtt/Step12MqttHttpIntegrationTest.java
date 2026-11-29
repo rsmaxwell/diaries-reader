@@ -99,7 +99,7 @@ class Step12MqttHttpIntegrationTest {
                     assertThat(ready.statusCode()).isEqualTo(200);
                     assertThat(ready.body()).contains(
                             "\"status\":\"UP\"", "\"fragments\":3", "\"images\":1");
-                    assertThat(http(web, "/diaries/11/2026/09?fragment=35").body()).contains(
+                    assertThat(http(web, "/2026/09/03/35").body()).contains(
                             "data-reader-fragment=\"35\"",
                             "data-fragment-type=\"IMAGE\"",
                             "data-media-state=\"AVAILABLE\"",
@@ -118,7 +118,7 @@ class Step12MqttHttpIntegrationTest {
                         assertThat(projection.snapshot().resolveFragment(36).orElseThrow().image().orElseThrow().version())
                                 .isEqualTo(4);
                     });
-                    assertThat(http(web, "/diaries/11/2026/09?fragment=35").body())
+                    assertThat(http(web, "/2026/09/03/35").body())
                             .contains("Updated catalogue caption", "updated%20detail.jpg");
 
                     // Tombstone removes only Image metadata; both Page-owned Fragment rows
@@ -133,7 +133,7 @@ class Step12MqttHttpIntegrationTest {
                         assertThat(projection.snapshot().relationshipDiagnostics().imagesReferencedButMissing())
                                 .isEqualTo(2);
                     });
-                    assertThat(http(web, "/diaries/11/2026/09?fragment=35").body())
+                    assertThat(http(web, "/2026/09/03/35").body())
                             .contains("data-media-state=\"MISSING_METADATA\"", "Image unavailable");
 
                     // Restore the shared Image, then exercise reversed live arrival: Fragment
@@ -147,7 +147,7 @@ class Step12MqttHttpIntegrationTest {
                     await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
                             assertThat(projection.snapshot().resolveFragment(37).orElseThrow().mediaState())
                                     .isEqualTo(MediaState.MISSING_METADATA));
-                    assertThat(http(web, "/diaries/11/2026/09?fragment=37").body())
+                    assertThat(http(web, "/2026/09/05/37").body())
                             .contains("data-media-state=\"MISSING_METADATA\"");
 
                     retain(publisher, "diaries/images/61",
@@ -155,7 +155,7 @@ class Step12MqttHttpIntegrationTest {
                     await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
                             assertThat(projection.snapshot().resolveFragment(37).orElseThrow().mediaState())
                                     .isEqualTo(MediaState.AVAILABLE));
-                    assertThat(http(web, "/diaries/11/2026/09?fragment=37").body())
+                    assertThat(http(web, "/2026/09/05/37").body())
                             .contains("data-media-state=\"AVAILABLE\"", "Late catalogue image");
 
                     // Restart the non-persistent broker. The active generation remains available
@@ -179,14 +179,14 @@ class Step12MqttHttpIntegrationTest {
                     assertThat(projection.status().ready()).isFalse();
                     assertThat(projection.snapshot().generation()).isEqualTo(generationBeforeReconnect);
                     assertThat(projection.snapshot().imageById(60)).isPresent();
-                    assertThat(http(web, "/diaries/11/2026/09?fragment=50").statusCode()).isEqualTo(503);
+                    assertThat(http(web, "/2026/09/06/50").statusCode()).isEqualTo(503);
 
                     await().atMost(Duration.ofSeconds(12)).until(() -> projection.status().ready());
                     assertThat(projection.snapshot().generation()).isGreaterThan(generationBeforeReconnect);
                     assertThat(projection.snapshot().imageById(60)).isEmpty();
                     assertThat(projection.snapshot().imageById(62)).isPresent();
                     assertThat(projection.snapshot().fragmentsById()).containsOnlyKeys(50L);
-                    assertThat(http(web, "/diaries/11/2026/09?fragment=50").body()).contains(
+                    assertThat(http(web, "/2026/09/06/50").body()).contains(
                             "Fresh reconnect image",
                             "data-media-state=\"AVAILABLE\"");
                 }
@@ -233,7 +233,7 @@ class Step12MqttHttpIntegrationTest {
                                 .isEqualTo(1);
                         assertThat(http(web, "/health/ready").body())
                                 .contains("\"status\":\"UP\"", "\"images\":0");
-                        assertThat(http(web, "/diaries/11/2026/09?fragment=35").body()).contains(
+                        assertThat(http(web, "/2026/09/03/35").body()).contains(
                                 "data-media-state=\"MISSING_METADATA\"", "Image unavailable");
                         // The projection subscriber is RPC-free; it must not emit a request merely
                         // because it connected or completed retained replay.
@@ -299,7 +299,7 @@ class Step12MqttHttpIntegrationTest {
                             "\"fragments\":2329",
                             "\"marquees\":2269",
                             "\"images\":85");
-                    assertThat(http(web, "/diaries/1/2026/09?fragment=12270").body()).contains(
+                    assertThat(http(web, "/2026/09/02/12270").body()).contains(
                             "data-reader-fragment=\"12270\"",
                             "data-fragment-type=\"IMAGE\"",
                             "data-media-state=\"AVAILABLE\"");

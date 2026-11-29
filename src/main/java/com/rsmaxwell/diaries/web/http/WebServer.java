@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.zip.CRC32;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -67,14 +68,22 @@ public final class WebServer implements AutoCloseable {
         dateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(config.site().locale());
         dayHeadingFormatter = DateTimeFormatter.ofPattern("EEEE d", config.site().locale());
         representationVersion = Integer.toUnsignedString((buildInfo.version() + "|" + buildInfo.buildId()
-                + "|" + buildInfo.buildDate() + "|" + buildInfo.gitCommit()).hashCode(), 16);
+                + "|" + buildInfo.buildDate() + "|" + buildInfo.gitCommit()).hashCode(), 16)
+                + "-" + staticAssetFingerprint();
 
         String rootPath = urls.path("/");
-        String diariesPath = urls.diaries();
+        String diariesPath = urls.legacyDiaries();
+        String yearPath = urls.path("/{year}");
+        String calendarMonthPath = urls.path("/{year}/{month}");
+        String calendarDayPath = urls.path("/{year}/{month}/{day}");
+        String calendarFragmentPath = urls.path("/{year}/{month}/{day}/{fragmentId}");
+        String preamblePath = urls.path("/{year}/preamble");
+        String epiloguePath = urls.path("/{year}/epilogue");
         String diaryPath = urls.path("/diaries/{diaryId}");
         String monthPath = urls.path("/diaries/{diaryId}/{year}/{month}");
         String dayPath = urls.path("/diaries/{diaryId}/{year}/{month}/{day}");
         String pagePath = urls.path("/diaries/{diaryId}/pages/{pageId}");
+        String sourcePath = urls.path("/source/{diaryId}/{pageId}");
         String fragmentPath = urls.path("/fragments/{fragmentId}");
         String aboutPath = urls.path("/about");
         String livePath = urls.path("/health/live");
@@ -84,20 +93,22 @@ public final class WebServer implements AutoCloseable {
 
         app = Javalin.create(javalin -> {
             javalin.routes.before(this::applyCommonHeaders);
-            javalin.routes.get(rootPath, ctx -> renderDiaryIndex(ctx, false));
-            javalin.routes.head(rootPath, ctx -> renderDiaryIndex(ctx, true));
+            javalin.routes.get(rootPath, ctx -> renderCalendarIndex(ctx, false));
+            javalin.routes.head(rootPath, ctx -> renderCalendarIndex(ctx, true));
             if (!rootPath.endsWith("/") && !rootPath.equals("/")) {
                 javalin.routes.get(rootPath + "/", ctx -> redirect(ctx, rootPath));
                 javalin.routes.head(rootPath + "/", ctx -> redirect(ctx, rootPath));
             }
-            javalin.routes.get(diariesPath, ctx -> renderDiaryIndex(ctx, false));
-            javalin.routes.head(diariesPath, ctx -> renderDiaryIndex(ctx, true));
+            javalin.routes.get(diariesPath, ctx -> redirect(ctx, urls.diaries()));
+            javalin.routes.head(diariesPath, ctx -> redirect(ctx, urls.diaries()));
             javalin.routes.get(diaryPath, ctx -> renderDiary(ctx, false));
             javalin.routes.head(diaryPath, ctx -> renderDiary(ctx, true));
             // Register the literal /pages route before the similarly-shaped
             // /{year}/{month} route so "pages" cannot be captured as a year.
             javalin.routes.get(pagePath, ctx -> renderSourcePage(ctx, false));
             javalin.routes.head(pagePath, ctx -> renderSourcePage(ctx, true));
+            javalin.routes.get(sourcePath, ctx -> renderSourcePage(ctx, false));
+            javalin.routes.head(sourcePath, ctx -> renderSourcePage(ctx, true));
             javalin.routes.get(monthPath, ctx -> renderMonth(ctx, false));
             javalin.routes.head(monthPath, ctx -> renderMonth(ctx, true));
             javalin.routes.get(dayPath, ctx -> redirectDay(ctx, false));
@@ -115,8 +126,25 @@ public final class WebServer implements AutoCloseable {
             javalin.routes.get(jsPath, ctx -> serveAsset(ctx, "/static/js/diaries.js", "text/javascript; charset=utf-8"));
             javalin.routes.head(jsPath, ctx -> serveAssetHead(ctx, "text/javascript; charset=utf-8"));
 
-            for (String path : List.of(rootPath, diariesPath, diaryPath, monthPath, dayPath,
-                    pagePath, fragmentPath, aboutPath)) {
+            // Register specific operational, provenance and compatibility routes first.
+            // The generic calendar /{year}/... patterns otherwise consume paths such as
+            // /health/ready, /2026/preamble and /diaries/11/pages/22.
+            javalin.routes.get(yearPath, ctx -> renderYear(ctx, false));
+            javalin.routes.head(yearPath, ctx -> renderYear(ctx, true));
+            javalin.routes.get(preamblePath, ctx -> renderAnnualSection(ctx, FragmentPlacement.PREAMBLE, false));
+            javalin.routes.head(preamblePath, ctx -> renderAnnualSection(ctx, FragmentPlacement.PREAMBLE, true));
+            javalin.routes.get(epiloguePath, ctx -> renderAnnualSection(ctx, FragmentPlacement.EPILOGUE, false));
+            javalin.routes.head(epiloguePath, ctx -> renderAnnualSection(ctx, FragmentPlacement.EPILOGUE, true));
+            javalin.routes.get(calendarMonthPath, ctx -> renderCalendarMonth(ctx, false));
+            javalin.routes.head(calendarMonthPath, ctx -> renderCalendarMonth(ctx, true));
+            javalin.routes.get(calendarDayPath, ctx -> renderCalendarDay(ctx, false));
+            javalin.routes.head(calendarDayPath, ctx -> renderCalendarDay(ctx, true));
+            javalin.routes.get(calendarFragmentPath, ctx -> renderCalendarFragment(ctx, false));
+            javalin.routes.head(calendarFragmentPath, ctx -> renderCalendarFragment(ctx, true));
+
+            for (String path : List.of(rootPath, yearPath, calendarMonthPath, calendarDayPath,
+                    calendarFragmentPath, preamblePath, epiloguePath, diariesPath, diaryPath, monthPath, dayPath,
+                    pagePath, sourcePath, fragmentPath, aboutPath)) {
                 javalin.routes.post(path, this::methodNotAllowed);
                 javalin.routes.put(path, this::methodNotAllowed);
                 javalin.routes.patch(path, this::methodNotAllowed);
@@ -144,6 +172,194 @@ public final class WebServer implements AutoCloseable {
         return app.port();
     }
 
+    private void renderCalendarIndex(Context ctx, boolean head) {
+        if (!requireReady(ctx, head)) return;
+        ProjectionSnapshot snapshot = projection.snapshot();
+        List<Map<String, Object>> years = snapshot.calendarYears().stream()
+                .map(year -> link(Integer.toString(year), urls.year(year))).toList();
+        Map<String, Object> model = commonModel(config.site().title(), ctx);
+        model.put("years", years);
+        model.put("empty", years.isEmpty());
+        renderSnapshot(ctx, "year-index.peb", model, snapshot, "year-index", head);
+    }
+
+    private void renderYear(Context ctx, boolean head) {
+        if (!requireReady(ctx, head)) return;
+        ProjectionSnapshot snapshot = projection.snapshot();
+        int year = pathYear(ctx);
+        if (!urls.year(year).equals(ctx.path())) { redirect(ctx, urls.year(year)); return; }
+        if (!snapshot.calendarYears().contains(year)) {
+            renderNotFound(ctx, "Year not found", head);
+            return;
+        }
+        List<Map<String, Object>> months = snapshot.monthsForYear(year).stream()
+                .map(month -> link(monthLabel(month), urls.calendarMonth(month))).toList();
+        Map<String, Object> model = commonModel(Integer.toString(year), ctx);
+        model.put("year", year);
+        model.put("months", months);
+        model.put("preambleUrl", urls.annualSection(year, "preamble"));
+        model.put("epilogueUrl", urls.annualSection(year, "epilogue"));
+        model.put("hasPreamble", !snapshot.annualFragments(year, FragmentPlacement.PREAMBLE).isEmpty());
+        model.put("hasEpilogue", !snapshot.annualFragments(year, FragmentPlacement.EPILOGUE).isEmpty());
+        renderSnapshot(ctx, "year.peb", model, snapshot, "year-" + year, head);
+    }
+
+    private void renderCalendarMonth(Context ctx, boolean head) {
+        renderCalendarPeriod(ctx, head, null, null);
+    }
+
+    private void renderCalendarDay(Context ctx, boolean head) {
+        renderCalendarPeriod(ctx, head, pathDate(ctx), null);
+    }
+
+    private void renderCalendarFragment(Context ctx, boolean head) {
+        renderCalendarPeriod(ctx, head, pathDate(ctx), positivePathLong(ctx, "fragmentId"));
+    }
+
+    private void renderCalendarPeriod(Context ctx, boolean head, LocalDate day, Long fragmentId) {
+        if (!requireReady(ctx, head)) return;
+        ProjectionSnapshot snapshot = projection.snapshot();
+        YearMonth month = day == null ? pathMonth(ctx) : YearMonth.from(day);
+        String canonical = fragmentId != null ? urls.calendarFragment(day, fragmentId)
+                : day != null ? urls.calendarDay(day) : urls.calendarMonth(month);
+        if (!canonical.equals(ctx.path())) {
+            redirect(ctx, canonical);
+            return;
+        }
+        List<ResolvedFragment> fragments = day == null
+                ? snapshot.fragmentsForCalendarMonth(month) : snapshot.fragmentsForCalendarDay(day);
+        if (fragments.isEmpty()) {
+            renderNotFound(ctx, "Historical period not found", head);
+            return;
+        }
+        ResolvedFragment selected = fragments.get(0);
+        // Compatibility for old fragment query parameters; canonical selection uses the date path.
+        String requestedId = fragmentId != null ? Long.toString(fragmentId) : ctx.queryParam("fragment");
+        if (requestedId != null) {
+            long id = positiveLong(requestedId, "fragment identifier");
+            ResolvedFragment requested = snapshot.resolveFragment(id).orElse(null);
+            if (requested == null) {
+                renderNotFound(ctx, "Fragment not found", head);
+                return;
+            }
+            if (fragmentId == null) {
+                redirect(ctx, urls.calendarFragment(requested.fragment().date(), id));
+                return;
+            }
+            if (!requested.fragment().date().equals(day)) {
+                renderNotFound(ctx, "Fragment not found for historical date", head);
+                return;
+            }
+            selected = requested;
+        }
+        long selectedId = selected.fragment().id();
+        // A fragment URL displays exactly that historical entry. Day URLs
+        // display the full day and month URLs display the full month.
+        List<ResolvedFragment> displayedFragments = fragmentId == null ? fragments : List.of(selected);
+        List<ResolvedFragment> chronology = snapshot.calendarMonths().stream()
+                .flatMap(value -> snapshot.fragmentsForCalendarMonth(value).stream()).toList();
+        List<Map<String, Object>> views = displayedFragments.stream().map(value -> {
+            Map<String, Object> view = calendarFragmentView(value, month, value.fragment().id() == selectedId);
+            int position = chronology.indexOf(value);
+            view.put("previousUrl", position > 0
+                    ? urls.calendarFragment(chronology.get(position - 1).fragment().date(),
+                            chronology.get(position - 1).fragment().id()) : "");
+            view.put("nextUrl", position >= 0 && position + 1 < chronology.size()
+                    ? urls.calendarFragment(chronology.get(position + 1).fragment().date(),
+                            chronology.get(position + 1).fragment().id()) : "");
+            return view;
+        }).toList();
+        List<YearMonth> allMonths = snapshot.calendarMonths();
+        int monthIndex = allMonths.indexOf(month);
+        int selectedIndex = displayedFragments.indexOf(selected);
+        int chronologyIndex = chronology.indexOf(selected);
+        Map<String, Object> previousMonth = monthIndex > 0
+                ? link(monthLabel(allMonths.get(monthIndex - 1)), urls.calendarMonth(allMonths.get(monthIndex - 1))) : null;
+        Map<String, Object> nextMonth = monthIndex + 1 < allMonths.size()
+                ? link(monthLabel(allMonths.get(monthIndex + 1)), urls.calendarMonth(allMonths.get(monthIndex + 1))) : null;
+        Map<String, Object> model = commonModel(day == null ? monthLabel(month) : dateFormatter.format(day), ctx);
+        model.put("month", Map.of("label", day == null ? monthLabel(month) : dateFormatter.format(day), "iso", month.toString()));
+        model.put("calendarYearUrl", urls.year(month.getYear()));
+        model.put("calendarMonthUrl", urls.calendarMonth(month));
+        model.put("historicalDayView", day != null);
+        model.put("historicalFragmentView", fragmentId != null);
+        model.put("historicalYear", month.getYear());
+        model.put("calendarMode", true);
+        model.put("days", groupByDay(displayedFragments, views));
+        model.put("viewer", views.get(selectedIndex));
+        // All source-page marquees, including entries whose historical date is
+        // outside the currently displayed day/month. This is display/provenance
+        // data only; the canonical navigation remains historical-date based.
+        List<Map<String, Object>> pageMarquees = new ArrayList<>();
+        for (long pageId : displayedFragments.stream().map(item -> item.page().id()).distinct().toList()) {
+            for (ResolvedFragment candidate : snapshot.fragmentsForPage(pageId)) {
+                Map<String, Object> region = calendarFragmentView(candidate,
+                        YearMonth.from(candidate.fragment().date()), false);
+                if (Boolean.TRUE.equals(region.get("hasMarquee"))) pageMarquees.add(region);
+            }
+        }
+        model.put("pageMarquees", pageMarquees);
+        model.put("annualPreamble", List.of());
+        model.put("annualEpilogue", List.of());
+        model.put("hasPreviousMonth", previousMonth != null);
+        model.put("hasNextMonth", nextMonth != null);
+        model.put("previousMonth", previousMonth);
+        model.put("nextMonth", nextMonth);
+        if (fragmentId != null) {
+            // The individual-entry page has only one transcript article, but
+            // Previous/Next still follow the complete historical chronology.
+            model.put("hasPreviousFragment", chronologyIndex > 0);
+            model.put("hasNextFragment", chronologyIndex + 1 < chronology.size());
+            model.put("previousFragment", chronologyIndex > 0
+                    ? link("Previous fragment", urls.calendarFragment(
+                            chronology.get(chronologyIndex - 1).fragment().date(),
+                            chronology.get(chronologyIndex - 1).fragment().id())) : null);
+            model.put("nextFragment", chronologyIndex + 1 < chronology.size()
+                    ? link("Next fragment", urls.calendarFragment(
+                            chronology.get(chronologyIndex + 1).fragment().date(),
+                            chronology.get(chronologyIndex + 1).fragment().id())) : null);
+        } else {
+            model.put("hasPreviousFragment", selectedIndex > 0);
+            model.put("hasNextFragment", selectedIndex + 1 < views.size());
+            model.put("previousFragment", selectedIndex > 0 ? views.get(selectedIndex - 1) : null);
+            model.put("nextFragment", selectedIndex + 1 < views.size() ? views.get(selectedIndex + 1) : null);
+        }
+        model.put("monthOptions", snapshot.monthsForYear(month.getYear()).stream().map(m -> {
+            Map<String, Object> option = link(monthLabel(m), urls.calendarMonth(m));
+            option.put("selected", m.equals(month));
+            return option;
+        }).toList());
+        renderSnapshot(ctx, "month-reader.peb", model, snapshot,
+                "calendar-" + month + "-day-" + day + "-fragment-" + selectedId, head);
+    }
+
+    private void renderAnnualSection(Context ctx, FragmentPlacement placement, boolean head) {
+        if (!requireReady(ctx, head)) return;
+        ProjectionSnapshot snapshot = projection.snapshot();
+        int year = pathYear(ctx);
+        List<FragmentItem> fragments = snapshot.annualFragments(year, placement);
+        if (fragments.isEmpty()) {
+            renderNotFound(ctx, "Annual section not found", head);
+            return;
+        }
+        Map<String, Object> model = commonModel(year + " " + placement.name().toLowerCase(), ctx);
+        model.put("year", year);
+        model.put("section", placement == FragmentPlacement.PREAMBLE ? "Preamble" : "Epilogue");
+        model.put("fragments", annualFragmentViews(fragments, snapshot));
+        renderSnapshot(ctx, "annual-section.peb", model, snapshot,
+                "annual-" + year + "-" + placement, head);
+    }
+
+    private int pathYear(Context ctx) {
+        try {
+            int year = Integer.parseInt(ctx.pathParam("year"));
+            if (year < 1 || year > 9999) throw new IllegalArgumentException("invalid year");
+            return year;
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("invalid year", exception);
+        }
+    }
+
     private void renderDiaryIndex(Context ctx, boolean head) {
         if (!requireReady(ctx, head)) return;
         ProjectionSnapshot snapshot = projection.snapshot();
@@ -159,112 +375,39 @@ public final class WebServer implements AutoCloseable {
         if (!requireReady(ctx, head)) return;
         ProjectionSnapshot snapshot = projection.snapshot();
         long diaryId = positivePathLong(ctx, "diaryId");
-        DiaryItem diary = snapshot.diariesById().get(diaryId);
-        if (diary == null) {
-            renderNotFound(ctx, "Diary not found", head);
+        if (!snapshot.diariesById().containsKey(diaryId)) {
+            renderNotFound(ctx, "Source diary not found", head);
             return;
         }
         List<YearMonth> months = snapshot.monthsForDiary(diaryId);
+        if (months.isEmpty()) { renderNotFound(ctx, "No historical entries", head); return; }
         String requestedMonth = ctx.queryParam("month");
-        if (requestedMonth != null) {
-            YearMonth month = parseMonth(requestedMonth);
-            if (!months.contains(month)) {
-                renderNotFound(ctx, "Diary month not found", head);
-                return;
-            }
-            redirect(ctx, urls.month(diaryId, month));
-            return;
-        }
-
-        List<Map<String, Object>> pages = snapshot.pagesForDiary(diaryId).stream()
-                .map(page -> link(page.name(), urls.page(diaryId, page.id()))).toList();
-        List<Map<String, Object>> monthViews = months.stream().map(month -> monthLink(diaryId, month)).toList();
-        List<DiaryItem> ordered = snapshot.orderedDiaries();
-        int index = ordered.indexOf(diary);
-        Map<String, Object> model = commonModel(diary.name(), ctx);
-        model.put("diary", Map.of("id", diary.id(), "name", diary.name(), "url", urls.diary(diary.id())));
-        model.put("months", monthViews);
-        model.put("monthOptions", monthViews);
-        model.put("pages", pages);
-        model.put("hasMonths", !months.isEmpty());
-        model.put("hasPages", !pages.isEmpty());
-        Map<String, Object> previousDiary = index > 0
-                ? link(ordered.get(index - 1).name(), urls.diary(ordered.get(index - 1).id())) : null;
-        Map<String, Object> nextDiary = index >= 0 && index + 1 < ordered.size()
-                ? link(ordered.get(index + 1).name(), urls.diary(ordered.get(index + 1).id())) : null;
-        model.put("previousDiary", previousDiary);
-        model.put("nextDiary", nextDiary);
-        model.put("hasPreviousDiary", previousDiary != null);
-        model.put("hasNextDiary", nextDiary != null);
-        renderSnapshot(ctx, "diary.peb", model, snapshot, "diary-" + diaryId, head);
+        YearMonth target = requestedMonth == null ? months.get(0) : parseMonth(requestedMonth);
+        if (!months.contains(target)) { renderNotFound(ctx, "Month not found", head); return; }
+        redirect(ctx, urls.calendarMonth(target));
     }
 
     private void renderMonth(Context ctx, boolean head) {
         if (!requireReady(ctx, head)) return;
         ProjectionSnapshot snapshot = projection.snapshot();
         long diaryId = positivePathLong(ctx, "diaryId");
-        DiaryItem diary = snapshot.diariesById().get(diaryId);
-        if (diary == null) {
-            renderNotFound(ctx, "Diary not found", head);
-            return;
-        }
         YearMonth month = pathMonth(ctx);
-        String canonicalPath = urls.month(diaryId, month);
-        if (!canonicalPath.equals(ctx.path())) {
-            redirect(ctx, canonicalPath);
-            return;
+        if (!snapshot.diariesById().containsKey(diaryId)
+                || snapshot.fragmentsForMonth(diaryId, month).isEmpty()) {
+            renderNotFound(ctx, "Source month not found", head); return;
         }
-        ResolvedFragment requestedSelection = requestedSelection(ctx, snapshot, diaryId, month, head);
-        if (ctx.queryParam("fragment") != null && requestedSelection == null) return;
-        List<ResolvedFragment> fragments = snapshot.fragmentsForMonth(diaryId, month);
-        if (fragments.isEmpty()) {
-            renderNotFound(ctx, "Diary month not found", head);
-            return;
+        String requested = ctx.queryParam("fragment");
+        if (requested != null) {
+            long fragmentId = positiveLong(requested, "fragment query parameter");
+            ResolvedFragment fragment = snapshot.resolveFragment(fragmentId).orElse(null);
+            if (fragment == null || fragment.diary().id() != diaryId
+                    || !YearMonth.from(fragment.fragment().date()).equals(month)) {
+                renderNotFound(ctx, "Fragment not found", head); return;
+            }
+            redirect(ctx, urls.calendarFragment(fragment.fragment().date(), fragmentId));
+        } else {
+            redirect(ctx, urls.calendarMonth(month));
         }
-        ResolvedFragment selected = requestedSelection == null ? fragments.get(0) : requestedSelection;
-
-        List<Map<String, Object>> fragmentViews = fragments.stream()
-                .map(value -> fragmentView(value, month, value.fragment().id() == selected.fragment().id())).toList();
-        List<Map<String, Object>> days = groupByDay(fragments, fragmentViews);
-        int selectedIndex = fragments.indexOf(selected);
-        Map<String, Object> previousFragment = selectedIndex > 0 ? fragmentViews.get(selectedIndex - 1) : null;
-        Map<String, Object> nextFragment = selectedIndex + 1 < fragmentViews.size()
-                ? fragmentViews.get(selectedIndex + 1) : null;
-        List<YearMonth> months = snapshot.monthsForDiary(diaryId);
-        int monthIndex = months.indexOf(month);
-        Map<String, Object> previousMonth = monthIndex > 0 ? monthLink(diaryId, months.get(monthIndex - 1)) : null;
-        Map<String, Object> nextMonth = monthIndex + 1 < months.size() ? monthLink(diaryId, months.get(monthIndex + 1)) : null;
-
-        Map<String, Object> model = commonModel(monthLabel(month) + " – " + diary.name(), ctx);
-        model.put("diary", Map.of("id", diary.id(), "name", diary.name(), "url", urls.diary(diary.id())));
-        model.put("month", Map.of("label", monthLabel(month), "iso", month.toString()));
-        List<YearMonth> monthsThisYear = months.stream().filter(value -> value.getYear() == month.getYear()).toList();
-        boolean firstMonthOfYear = !monthsThisYear.isEmpty() && month.equals(monthsThisYear.get(0));
-        boolean lastMonthOfYear = !monthsThisYear.isEmpty()
-                && month.equals(monthsThisYear.get(monthsThisYear.size() - 1));
-        model.put("annualPreamble", firstMonthOfYear
-                ? annualFragmentViews(snapshot.annualFragments(diaryId, month.getYear(), FragmentPlacement.PREAMBLE), diary, snapshot)
-                : List.of());
-        model.put("annualEpilogue", lastMonthOfYear
-                ? annualFragmentViews(snapshot.annualFragments(diaryId, month.getYear(), FragmentPlacement.EPILOGUE), diary, snapshot)
-                : List.of());
-        model.put("days", days);
-        model.put("viewer", fragmentViews.get(selectedIndex));
-        model.put("monthOptions", months.stream().map(value -> {
-            Map<String, Object> option = monthLink(diaryId, value);
-            option.put("selected", value.equals(month));
-            return option;
-        }).toList());
-        model.put("previousMonth", previousMonth);
-        model.put("nextMonth", nextMonth);
-        model.put("hasPreviousMonth", previousMonth != null);
-        model.put("hasNextMonth", nextMonth != null);
-        model.put("previousFragment", previousFragment);
-        model.put("nextFragment", nextFragment);
-        model.put("hasPreviousFragment", previousFragment != null);
-        model.put("hasNextFragment", nextFragment != null);
-        renderSnapshot(ctx, "month-reader.peb", model, snapshot,
-                "month-" + diaryId + "-" + month + "-fragment-" + selected.fragment().id(), head);
     }
 
     private List<Map<String, Object>> groupByDay(
@@ -280,6 +423,7 @@ public final class WebServer implements AutoCloseable {
                 currentDay.put("date", dayHeadingFormatter.format(date));
                 currentDay.put("iso", date.toString());
                 currentDay.put("anchor", "day-" + date);
+                currentDay.put("url", urls.calendarDay(date));
                 currentDay.put("fragments", new ArrayList<Map<String, Object>>());
                 days.add(currentDay);
             }
@@ -290,38 +434,28 @@ public final class WebServer implements AutoCloseable {
         return days;
     }
 
-    private ResolvedFragment requestedSelection(Context ctx, ProjectionSnapshot snapshot, long diaryId,
-            YearMonth month, boolean head) {
-        String requested = ctx.queryParam("fragment");
-        if (requested == null) return null;
-        long fragmentId = positiveLong(requested, "fragment query parameter");
-        ResolvedFragment resolved = snapshot.resolveFragment(fragmentId).orElse(null);
-        if (resolved == null) {
-            renderNotFound(ctx, "Fragment not found", head);
-            return null;
-        }
-        YearMonth fragmentMonth = YearMonth.from(resolved.fragment().date());
-        if (resolved.diary().id() != diaryId || !fragmentMonth.equals(month)) {
-            redirect(ctx, urls.monthFragment(resolved.diary().id(), fragmentMonth, fragmentId));
-            return null;
-        }
-        return resolved;
-    }
-
     private List<Map<String, Object>> annualFragmentViews(
-            List<FragmentItem> fragments, DiaryItem diary, ProjectionSnapshot snapshot) {
+            List<FragmentItem> fragments, ProjectionSnapshot snapshot) {
         return fragments.stream().map(fragment -> {
-            Map<String, Object> view = new LinkedHashMap<String, Object>();
+            Map<String, Object> view = new LinkedHashMap<>();
             view.put("id", fragment.id());
-            view.put("html", sanitizer.sanitize(fragment.text(),
-                    imageUrlBuilder.legacyFragmentImageBaseUrl(diary)));
-            if (fragment.effectiveType() == FragmentType.IMAGE && fragment.imageId() != null) {
-                snapshot.imageById(fragment.imageId()).ifPresent(image -> {
-                    view.put("mediaUrl", imageUrlBuilder.catalogueImageUrl(image.relativePath()));
-                    view.put("mediaAltText", image.altText());
-                    view.put("mediaCaption", image.caption());
-                    view.put("imageLinkUrl", ImageLinkUrlPolicy.safeUrl(fragment.imageLinkUrl()));
-                });
+            view.put("html", sanitizer.sanitize(fragment.text(), null));
+            view.put("fragmentType", fragmentTypeName(fragment));
+            view.put("mediaUrl", null);
+            view.put("mediaUnavailableText", null);
+            if (fragment.effectiveType() == FragmentType.IMAGE) {
+                if (fragment.imageId() == null) {
+                    view.put("mediaUnavailableText", "No image selected");
+                } else {
+                    snapshot.imageById(fragment.imageId()).ifPresentOrElse(image -> {
+                        view.put("mediaUrl", imageUrlBuilder.catalogueImageUrl(image.relativePath()));
+                        view.put("mediaAltText", image.altText());
+                        view.put("mediaCaption", image.caption());
+                        view.put("imageLinkUrl", ImageLinkUrlPolicy.safeUrl(fragment.imageLinkUrl()));
+                    }, () -> view.put("mediaUnavailableText", "Image unavailable"));
+                }
+            } else if (fragment.effectiveType() == FragmentType.UNKNOWN) {
+                view.put("mediaUnavailableText", "Unsupported fragment type");
             }
             return view;
         }).toList();
@@ -356,6 +490,13 @@ public final class WebServer implements AutoCloseable {
         view.put("y", hasMarquee ? y : 0);
         view.put("width", hasMarquee ? right - x : 0);
         view.put("height", hasMarquee ? bottom - y : 0);
+        return view;
+    }
+
+    private Map<String, Object> calendarFragmentView(ResolvedFragment resolved, YearMonth month, boolean selected) {
+        Map<String, Object> view = fragmentView(resolved, month, selected);
+        view.put("url", urls.calendarFragment(resolved.fragment().date(), resolved.fragment().id()));
+        view.put("diaryName", resolved.diary().name());
         return view;
     }
 
@@ -448,8 +589,7 @@ public final class WebServer implements AutoCloseable {
             renderNotFound(ctx, "Diary day not found", head);
             return;
         }
-        long fragmentId = fragments.get(0).id();
-        redirect(ctx, urls.monthFragment(diaryId, YearMonth.from(date), fragmentId));
+        redirect(ctx, urls.calendarDay(date));
     }
 
     private void renderSourcePage(Context ctx, boolean head) {
@@ -463,11 +603,18 @@ public final class WebServer implements AutoCloseable {
             renderNotFound(ctx, "Source page not found", head);
             return;
         }
+        List<ResolvedFragment> pageFragments = snapshot.fragmentsForPage(pageId);
+        if (ctx.path().startsWith(urls.legacyDiaries() + "/") && !pageFragments.isEmpty()
+                && pageFragments.stream().map(item -> item.fragment().date()).distinct().count() == 1) {
+            redirect(ctx, urls.calendarFragment(pageFragments.get(0).fragment().date(),
+                    pageFragments.get(0).fragment().id()));
+            return;
+        }
         List<Map<String, Object>> fragments = new ArrayList<>();
-        for (ResolvedFragment resolved : snapshot.fragmentsForPage(pageId)) {
+        for (ResolvedFragment resolved : pageFragments) {
             FragmentItem fragment = resolved.fragment();
             Map<String, Object> view = baseFragmentView(resolved);
-            view.put("monthUrl", urls.monthFragment(diaryId, YearMonth.from(fragment.date()), fragment.id()));
+            view.put("monthUrl", urls.calendarFragment(fragment.date(), fragment.id()));
             RectangleItem rectangle = Boolean.TRUE.equals(view.get("hasMarquee"))
                     ? resolved.marquee().map(MarqueeItem::rectangle).orElse(null)
                     : null;
@@ -478,7 +625,7 @@ public final class WebServer implements AutoCloseable {
             fragments.add(view);
         }
         Map<String, Object> model = commonModel(page.name() + " – " + diary.name(), ctx);
-        model.put("diary", Map.of("name", diary.name(), "url", urls.diary(diaryId)));
+        model.put("diary", Map.of("name", diary.name(), "url", urls.diaries()));
         String pageImageUrl = imageUrlBuilder.pageImageUrl(diary, page);
         model.put("page", Map.of(
                 "name", page.name(),
@@ -497,12 +644,17 @@ public final class WebServer implements AutoCloseable {
         ProjectionSnapshot snapshot = projection.snapshot();
         long fragmentId = positivePathLong(ctx, "fragmentId");
         ResolvedFragment resolved = snapshot.resolveFragment(fragmentId).orElse(null);
-        if (resolved == null) {
-            renderNotFound(ctx, "Fragment not found", head);
+        if (resolved != null) {
+            redirect(ctx, urls.calendarFragment(resolved.fragment().date(), fragmentId));
             return;
         }
-        redirect(ctx, urls.monthFragment(resolved.diary().id(),
-                YearMonth.from(resolved.fragment().date()), fragmentId));
+        FragmentItem annual = snapshot.annualFragment(fragmentId).orElse(null);
+        if (annual != null) {
+            redirect(ctx, urls.annualSection(annual.year(), annual.placement() == FragmentPlacement.PREAMBLE
+                    ? "preamble" : "epilogue") + "#fragment-" + fragmentId);
+            return;
+        }
+        renderNotFound(ctx, "Fragment not found", head);
     }
 
     private void renderAbout(Context ctx, boolean head) {
@@ -595,6 +747,7 @@ public final class WebServer implements AutoCloseable {
         model.put("pageTitle", pageTitle);
         model.put("homeUrl", urls.path("/"));
         model.put("diariesUrl", urls.diaries());
+        model.put("yearsUrl", urls.path("/"));
         model.put("aboutUrl", urls.path("/about"));
         model.put("cssUrl", urls.asset("css/diaries.css") + "?v=" + representationVersion);
         model.put("jsUrl", urls.asset("js/diaries.js") + "?v=" + representationVersion);
@@ -686,6 +839,23 @@ public final class WebServer implements AutoCloseable {
     private String requestId(Context ctx) {
         String value = ctx.attribute("requestId");
         return value == null ? UUID.randomUUID().toString() : value;
+    }
+
+    /** Include actual static content, not just build metadata, in the cache key.
+     * The synthetic harness deliberately has constant BuildInfo across runs.
+     */
+    private static String staticAssetFingerprint() {
+        CRC32 crc = new CRC32();
+        for (String resource : List.of("/static/css/diaries.css", "/static/js/diaries.js")) {
+            try (InputStream input = WebServer.class.getResourceAsStream(resource)) {
+                if (input == null) throw new IllegalStateException("Missing Reader asset: " + resource);
+                byte[] content = input.readAllBytes();
+                crc.update(content, 0, content.length);
+            } catch (IOException e) {
+                throw new IllegalStateException("Unable to fingerprint Reader asset: " + resource, e);
+            }
+        }
+        return Long.toHexString(crc.getValue());
     }
 
     private void serveAsset(Context ctx, String resource, String contentType) throws IOException {

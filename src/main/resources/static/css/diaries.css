@@ -65,6 +65,8 @@ button, select { font: inherit; }
 .reader-viewer { background: var(--surface); border: 1px solid var(--line); border-radius: .35rem; padding: 1rem; position: sticky; top: 1rem; }
 .viewer-heading { align-items: start; display: flex; justify-content: space-between; gap: 1rem; }
 .viewer-heading h2 { font-size: 1.2rem; line-height: 1.2; margin: .2rem 0 .8rem; }
+.viewer-heading h2[data-diary-name] { margin-bottom: .15rem; }
+.viewer-heading h2[data-page-name] { margin-top: 0; }
 .viewer-expand { display: none; font-family: system-ui, sans-serif; font-size: .75rem; }
 .viewer-controls { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .7rem; }
 .viewer-controls button { font-family: system-ui, sans-serif; font-size: .76rem; line-height: 1.25; }
@@ -75,9 +77,14 @@ button, select { font: inherit; }
 .marquee.is-unavailable { display: none; }
 .viewer-dimming { display: none; fill: rgba(40, 40, 40, .65); pointer-events: none; }
 .reader-viewer.is-focus-mode.has-selection .viewer-dimming { display: block; }
+/* Both display modes use the same dimming opacity; Show all cuts clear windows
+   for every marquee while Show current cuts only the selected marquee. */
+.reader-viewer.is-focus-mode.has-selection.is-show-all .viewer-dimming { display: block; }
 .reader-viewer.is-focus-mode .marquee { fill: transparent; stroke: var(--focus); }
-.marquee-target { cursor: pointer; fill: transparent; pointer-events: all; stroke: transparent; stroke-width: 3; vector-effect: non-scaling-stroke; }
-.marquee-target:focus { stroke: var(--focus); outline: none; }
+/* Secondary source regions: cool dashed outlines remain readable over yellowed manuscript paper without obscuring handwriting. */
+.marquee-target { cursor: pointer; fill: none; pointer-events: all; stroke: #52748a; stroke-opacity: .78; stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+.reader-viewer.is-show-all .marquee-target:hover { fill: none; stroke: #245a7a; stroke-opacity: 1; stroke-width: 2; }
+.marquee-target:focus { fill: none; stroke: var(--focus); stroke-opacity: 1; stroke-width: 2.5; outline: none; }
 .viewer-loading { background: rgba(20, 20, 20, .82); bottom: 0; color: #fff; font: .78rem/1.4 system-ui, sans-serif; left: 0; margin: 0; padding: .4rem .6rem; position: absolute; right: 0; }
 .viewer-loading:empty { display: none; }
 .fragment-navigation { font-family: system-ui, sans-serif; font-size: .78rem; margin-top: .7rem; }
@@ -90,6 +97,8 @@ button, select { font: inherit; }
 .reader-fragment.is-selected { background: #fffaf0; box-shadow: inset .28rem 0 0 var(--accent); }
 .fragment__content { overflow-wrap: break-word; word-break: normal; }
 .fragment__content[data-fragment-selector] { border-radius: .2rem; cursor: pointer; }
+.fragment-view-link { margin: .5rem 0 0; text-align: right; font: .8rem system-ui, sans-serif; }
+.fragment-view-link a { display: inline-block; padding: .2rem .35rem; }
 .fragment__content p:first-child { margin-top: 0; }
 .fragment__content p:last-child { margin-bottom: 0; }
 .fragment__content img { max-width: 100%; }
@@ -213,6 +222,51 @@ button, select { font: inherit; }
 .details dd { margin: 0; overflow-wrap: anywhere; }
 .request-id { color: var(--muted); font-family: ui-monospace, monospace; font-size: .8rem; }
 .site-footer { border-top: 1px solid var(--line); color: var(--muted); font-family: system-ui, sans-serif; font-size: .78rem; padding: 1.2rem; text-align: center; }
+
+/* Calendar month/day pages keep navigation and the manuscript viewer in view.
+   The transcript alone scrolls; other pages retain ordinary document scrolling. */
+@media (min-width: 48.001rem) {
+  body:has(.month-reader) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  body:has(.month-reader) .site-header,
+  body:has(.month-reader) .site-footer { flex: 0 0 auto; }
+  body:has(.month-reader) .site-footer { padding: .35rem 1rem; }
+  body:has(.month-reader) .page-shell {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    padding-top: 1rem;
+    padding-bottom: .5rem;
+    overflow: hidden;
+  }
+  body:has(.month-reader) .page-shell > .breadcrumbs,
+  body:has(.month-reader) .page-shell > .month-heading,
+  body:has(.month-reader) .page-shell > .month-navigation { flex: 0 0 auto; }
+  body:has(.month-reader) .page-shell > .breadcrumbs { margin-bottom: .5rem; }
+  body:has(.month-reader) .page-shell > .month-heading { margin-bottom: .3rem; }
+  body:has(.month-reader) .page-shell > .month-navigation { margin-bottom: .65rem; }
+  .month-reader { flex: 1 1 auto; min-height: 0; }
+  .month-reader .reader-viewer {
+    position: relative;
+    top: auto;
+    min-height: 0;
+    max-height: 100%;
+    overflow-y: auto;
+  }
+  .month-reader .month-transcript {
+    min-height: 0;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+  }
+}
 
 @media (max-width: 64rem) {
   .month-reader { grid-template-columns: minmax(20rem, .9fr) minmax(24rem, 1.1fr); }

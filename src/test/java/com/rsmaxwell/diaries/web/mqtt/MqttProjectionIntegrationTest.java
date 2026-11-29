@@ -84,14 +84,14 @@ class MqttProjectionIntegrationTest {
                 subscriber.start();
                 await().atMost(Duration.ofSeconds(10)).until(() -> projection.status().ready());
                 assertThat(projection.snapshot().resolveFragment(33)).isPresent();
-                assertThat(get(web, "/diaries/11/2026/09?fragment=33")).contains("A diary entry");
+                assertThat(get(web, "/2026/09/01/33")).contains("A diary entry");
 
                 String updated = fixture("fragment.json").replace("A diary entry", "Updated entry");
                 retain(publisher, "diaries/fragments/33", updated);
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
                         assertThat(projection.snapshot().fragmentsById().get(33L).text())
                                 .contains("Updated entry"));
-                assertThat(get(web, "/diaries/11/2026/09?fragment=33")).contains("Updated entry");
+                assertThat(get(web, "/2026/09/01/33")).contains("Updated entry");
 
                 publisher.publish("diaries/fragments/33", new byte[0], 1, true).waitForCompletion();
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
@@ -151,8 +151,8 @@ class MqttProjectionIntegrationTest {
                     assertThat(projection.snapshot().imageCount()).isEqualTo(count);
                     for(int id=1;id<=count;id++)assertThat(projection.snapshot().imageById(id)).isPresent();
                     java.util.Map<String,String> rendered=new java.util.LinkedHashMap<>();
-                    for(String route:java.util.List.of("/","/diaries/11","/diaries/11/2026/09?fragment=33","/diaries/11/pages/22"))rendered.put(route,get(web,route));
-                    assertThat(rendered.get("/diaries/11/2026/09?fragment=33")).contains("A diary entry","data-viewer-marquee","data-reader-fragment=\"33\"");
+                    for(String route:java.util.List.of("/", "/2026", "/2026/09", "/2026/09/01/33", "/source/11/22"))rendered.put(route,get(web,route));
+                    assertThat(rendered.get("/2026/09/01/33")).contains("A diary entry","data-viewer-marquee","data-reader-fragment=\"33\"");
                     assertThat(rendered.values()).allSatisfy(html->assertThat(html).doesNotContain("CATALOGUE_ONLY_TEXT"));
                     if(baseline==null)baseline=rendered;else assertThat(rendered).isEqualTo(baseline);
                     long invalid=projection.status().invalidMessageCount();

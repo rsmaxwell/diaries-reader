@@ -18,9 +18,27 @@ public final class SiteUrls {
         return basePath + normalized;
     }
 
-    public String diaries() {
-        return path("/diaries");
+    public String year(int year) { return path(String.format("/%04d", year)); }
+
+    public String calendarMonth(YearMonth month) {
+        return path(String.format("/%04d/%02d", month.getYear(), month.getMonthValue()));
     }
+
+    public String diaries() { return path("/"); }
+
+    public String calendarDay(LocalDate date) {
+        return path(String.format("/%04d/%02d/%02d", date.getYear(), date.getMonthValue(), date.getDayOfMonth()));
+    }
+
+    public String calendarFragment(LocalDate date, long fragmentId) {
+        return calendarDay(date) + "/" + fragmentId;
+    }
+
+    public String annualSection(int year, String section) {
+        return year(year) + "/" + section;
+    }
+
+    public String legacyDiaries() { return path("/diaries"); }
 
     public String diary(long diaryId) {
         return path("/diaries/" + diaryId);
@@ -48,7 +66,7 @@ public final class SiteUrls {
     }
 
     public String page(long diaryId, long pageId) {
-        return path("/diaries/" + diaryId + "/pages/" + pageId);
+        return path("/source/" + diaryId + "/" + pageId);
     }
 
     public String fragment(long fragmentId) {

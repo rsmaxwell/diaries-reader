@@ -48,13 +48,16 @@ class ProjectionServiceTest {
                     new ProjectionEvent.UpsertFragment(ending),
                     new ProjectionEvent.UpsertFragment(intro1)));
             ProjectionSnapshot snapshot = service.snapshot();
-            assertThat(snapshot.annualFragments(diary().id(), 2026, FragmentPlacement.PREAMBLE))
+            assertThat(snapshot.annualFragments(2026, FragmentPlacement.PREAMBLE))
                     .extracting(FragmentItem::id).containsExactly(101L, 102L);
-            assertThat(snapshot.annualFragments(diary().id(), 2026, FragmentPlacement.EPILOGUE))
+            assertThat(snapshot.annualFragments(2026, FragmentPlacement.EPILOGUE))
                     .extracting(FragmentItem::id).containsExactly(103L);
-            assertThat(snapshot.annualFragments(999L, 2026, FragmentPlacement.PREAMBLE))
+            assertThat(snapshot.annualFragments(2026, FragmentPlacement.PREAMBLE))
                     .extracting(FragmentItem::id).containsExactly(101L, 102L);
-            assertThat(snapshot.annualFragments(diary().id(), 2027, FragmentPlacement.PREAMBLE)).isEmpty();
+            assertThat(snapshot.annualFragments(2027, FragmentPlacement.PREAMBLE)).isEmpty();
+            assertThat(snapshot.calendarYears()).containsExactly(2026);
+            assertThat(snapshot.monthsForYear(2026)).isEmpty();
+            assertThat(snapshot.annualFragment(101)).isPresent();
             assertThat(snapshot.relationshipDiagnostics().fragmentsWithoutPageId()).isZero();
         }
     }

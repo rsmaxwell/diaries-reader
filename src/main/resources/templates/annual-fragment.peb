@@ -1,0 +1,7 @@
+<article class="reader-fragment annual-editorial__fragment" id="fragment-{{ fragment.id }}">
+<div class="fragment__content">{{ fragment.html | raw }}</div>
+{% if fragment.mediaUrl %}<figure class="fragment-media">{% if fragment.imageLinkUrl %}<a href="{{ fragment.imageLinkUrl }}">{% endif %}
+<img src="{{ fragment.mediaUrl }}" alt="{{ fragment.mediaAltText }}" loading="lazy" decoding="async">
+{% if fragment.imageLinkUrl %}</a>{% endif %}{% if fragment.mediaCaption %}<figcaption>{{ fragment.mediaCaption }}</figcaption>{% endif %}</figure>
+{% elseif fragment.mediaUnavailableText %}<p class="fragment-media__status">{{ fragment.mediaUnavailableText }}</p>{% endif %}
+</article>

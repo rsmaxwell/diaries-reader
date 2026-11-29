@@ -1,0 +1,8 @@
+{% extends "layouts/base.peb" %}
+{% block content %}
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="{{ yearsUrl }}">Calendar years</a> / {{ year }}</nav>
+<header class="page-heading"><p class="eyebrow">Historical entry year</p><h1>{{ year }}</h1></header>
+{% if hasPreamble %}<p><a href="{{ preambleUrl }}">Read the {{ year }} preamble</a></p>{% endif %}
+{% if months is not empty %}<nav aria-label="Months in {{ year }}"><h2>Months</h2><ul class="card-list">{% for month in months %}<li><a class="card-link" href="{{ month.url }}">{{ month.label }}</a></li>{% endfor %}</ul></nav>{% endif %}
+{% if hasEpilogue %}<p><a href="{{ epilogueUrl }}">Read the {{ year }} epilogue</a></p>{% endif %}
+{% endblock %}

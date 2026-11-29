@@ -1,7 +1,7 @@
 {% extends "layouts/base.peb" %}
 {% block content %}
 <nav class="breadcrumbs" aria-label="Breadcrumb">
-  <a href="{{ diariesUrl }}">Diaries</a> / <a href="{{ diary.url }}">{{ diary.name }}</a>
+  <a href="{{ diariesUrl }}">Calendar</a> / Source: {{ diary.name }}
 </nav>
 <header class="page-heading{% if not hasFragments %} source-page-heading--untranscribed{% endif %}">
   {% if hasFragments %}<p class="eyebrow">Original diary page</p>{% endif %}

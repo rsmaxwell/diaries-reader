@@ -1,0 +1,6 @@
+{% extends "layouts/base.peb" %}
+{% block content %}
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="{{ yearsUrl }}">Calendar years</a> / <a href="{{ yearsUrl }}{{ year }}">{{ year }}</a> / {{ section }}</nav>
+<header class="page-heading"><p class="eyebrow">Historical year {{ year }}</p><h1>{{ section }}</h1></header>
+{% for fragment in fragments %}{% include "annual-fragment.peb" %}{% endfor %}
+{% endblock %}

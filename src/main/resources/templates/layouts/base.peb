@@ -14,7 +14,8 @@
     <div class="site-header__inner">
       <a class="site-title" href="{{ homeUrl }}">{{ siteTitle }}</a>
       <nav aria-label="Primary navigation">
-        <a href="{{ diariesUrl }}">Diaries</a>
+        <a href="{{ yearsUrl }}">Calendar</a>
+        <a href="{{ diariesUrl }}">Calendar</a>
         <a href="{{ aboutUrl }}">About</a>
       </nav>
     </div>
