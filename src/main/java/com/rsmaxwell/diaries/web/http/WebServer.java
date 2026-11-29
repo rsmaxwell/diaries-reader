@@ -193,7 +193,8 @@ public final class WebServer implements AutoCloseable {
             return;
         }
         List<Map<String, Object>> months = snapshot.monthsForYear(year).stream()
-                .map(month -> link(monthLabel(month), urls.calendarMonth(month))).toList();
+                .map(month -> link(month.getMonth().getDisplayName(TextStyle.FULL, config.site().locale()),
+                        urls.calendarMonth(month))).toList();
         Map<String, Object> model = commonModel(Integer.toString(year), ctx);
         model.put("year", year);
         model.put("months", months);

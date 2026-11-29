@@ -39,12 +39,12 @@ class WebServerTest {
             assertThat(index.statusCode()).isEqualTo(200);
             assertThat(index.body()).contains("href=\"/reader/2026\"").doesNotContain("Browse physical diaries");
             assertThat(year.statusCode()).isEqualTo(200);
-            assertThat(year.body()).contains("/reader/2026/09");
+            assertThat(year.body()).contains("href=\"/reader/2026/09\">September</a>")
+                    .doesNotContain("href=\"/reader/2026/09\">September 2026</a>");
             assertThat(month.statusCode()).isEqualTo(200);
             assertThat(month.body()).contains("data-month-reader", "data-reader-fragment=\"33\"",
-                    "data-page-id=\"22\"", "data-diary-name=\"", "Scrollable diary transcriptions",
+                    "data-page-id=\"22\"", "Original page", "Scrollable diary transcriptions",
                     "tabindex=\"0\"", "role=\"region\"");
-            assertThat(month.body()).doesNotContain("fragment-provenance", "Original page</a>", "Show on source page");
             assertThat(day.statusCode()).isEqualTo(200);
             assertThat(day.body()).contains("data-reader-fragment=\"33\"", "Back to full month", "href=\"/reader/2026/09\"")
                     .doesNotContain("data-reader-fragment=\"34\"");
@@ -111,7 +111,12 @@ class WebServerTest {
                     com.rsmaxwell.diaries.web.model.FragmentPlacement.EPILOGUE))).join();
             server.start();
             assertThat(get(server, "/reader/").body()).contains("/reader/2027");
-            assertThat(get(server, "/reader/2026").body()).contains("/reader/2026/preamble");
+            assertThat(get(server, "/reader/2026").body())
+                    .contains("class=\"card-link\" href=\"/reader/2026/preamble\">Preamble</a>")
+                    .doesNotContain("/reader/2026/epilogue");
+            assertThat(get(server, "/reader/2027").body())
+                    .contains("class=\"card-link\" href=\"/reader/2027/epilogue\">Epilogue</a>")
+                    .doesNotContain("/reader/2027/preamble");
             assertThat(get(server, "/reader/2026/preamble").body()).contains("Year preamble", "fragment-88");
             assertThat(get(server, "/reader/2027/epilogue").body()).contains("Annual-only");
             assertThat(get(server, "/reader/2026/09").body()).doesNotContain("Year preamble");
