@@ -743,6 +743,7 @@ public final class WebServer implements AutoCloseable {
 
     private Map<String, Object> commonModel(String pageTitle, Context ctx) {
         Map<String, Object> model = new LinkedHashMap<>();
+        model.put("editorUrl", System.getenv().getOrDefault("DIARIES_EDITOR_PUBLIC_URL", "/diaries-editor/"));
         model.put("siteTitle", config.site().title());
         model.put("siteDescription", config.site().description());
         model.put("pageTitle", pageTitle);

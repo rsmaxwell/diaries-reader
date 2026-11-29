@@ -17,7 +17,7 @@
         <a href="{{ yearsUrl }}">Calendar</a>
         <a href="{{ diariesUrl }}">Calendar</a>
         <a href="{{ aboutUrl }}">About</a>
-        <a href="/diaries-editor/">Edit diaries</a>
+        <a href="{{ editorUrl }}">Edit diaries</a>
       </nav>
     </div>
   </header>
