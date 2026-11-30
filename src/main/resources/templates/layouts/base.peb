@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="{{ siteDescription }}">
-  <title>Diaries Browser</title>
+  <title>Diaries Reader</title>
+  <link rel="icon" type="image/x-icon" href="{{ faviconUrl }}">
   <link rel="canonical" href="{{ canonicalUrl }}">
   <link rel="stylesheet" href="{{ cssUrl }}">
 </head>

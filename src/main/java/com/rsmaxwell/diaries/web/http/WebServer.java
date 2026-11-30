@@ -88,6 +88,7 @@ public final class WebServer implements AutoCloseable {
         String aboutPath = urls.path("/about");
         String livePath = urls.path("/health/live");
         String readyPath = urls.path("/health/ready");
+        String faviconPath = urls.asset("favicon.ico");
         String cssPath = urls.asset("css/diaries.css");
         String jsPath = urls.asset("js/diaries.js");
 
@@ -121,6 +122,8 @@ public final class WebServer implements AutoCloseable {
             javalin.routes.head(livePath, this::liveness);
             javalin.routes.get(readyPath, this::readiness);
             javalin.routes.head(readyPath, this::readiness);
+            javalin.routes.get(faviconPath, ctx -> serveAsset(ctx, "/static/favicon.ico", "image/x-icon"));
+            javalin.routes.head(faviconPath, ctx -> serveAssetHead(ctx, "image/x-icon"));
             javalin.routes.get(cssPath, ctx -> serveAsset(ctx, "/static/css/diaries.css", "text/css; charset=utf-8"));
             javalin.routes.head(cssPath, ctx -> serveAssetHead(ctx, "text/css; charset=utf-8"));
             javalin.routes.get(jsPath, ctx -> serveAsset(ctx, "/static/js/diaries.js", "text/javascript; charset=utf-8"));
@@ -751,6 +754,7 @@ public final class WebServer implements AutoCloseable {
         model.put("diariesUrl", urls.diaries());
         model.put("yearsUrl", urls.path("/"));
         model.put("aboutUrl", urls.path("/about"));
+        model.put("faviconUrl", urls.asset("favicon.ico") + "?v=" + representationVersion);
         model.put("cssUrl", urls.asset("css/diaries.css") + "?v=" + representationVersion);
         model.put("jsUrl", urls.asset("js/diaries.js") + "?v=" + representationVersion);
         model.put("canonicalUrl", config.http().publicBaseUrl() + ctx.path());
@@ -848,7 +852,7 @@ public final class WebServer implements AutoCloseable {
      */
     private static String staticAssetFingerprint() {
         CRC32 crc = new CRC32();
-        for (String resource : List.of("/static/css/diaries.css", "/static/js/diaries.js")) {
+        for (String resource : List.of("/static/css/diaries.css", "/static/js/diaries.js", "/static/favicon.ico")) {
             try (InputStream input = WebServer.class.getResourceAsStream(resource)) {
                 if (input == null) throw new IllegalStateException("Missing Reader asset: " + resource);
                 byte[] content = input.readAllBytes();

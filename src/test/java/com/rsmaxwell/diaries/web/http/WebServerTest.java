@@ -28,6 +28,27 @@ class WebServerTest {
 
 
     @Test
+    void readerTitleAndSharedEditorFaviconAreAvailableUnderBasePath() throws Exception {
+        try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
+            server.start();
+            HttpResponse<String> page = get(server, "/reader/2026/09");
+            assertThat(page.statusCode()).isEqualTo(200);
+            assertThat(page.body()).contains("<title>Diaries Reader</title>",
+                    "rel=\"icon\" type=\"image/x-icon\" href=\"/reader/assets/favicon.ico?v=");
+
+            HttpRequest iconRequest = HttpRequest.newBuilder()
+                    .uri(URI.create("http://127.0.0.1:" + server.port() + "/reader/assets/favicon.ico"))
+                    .GET().build();
+            HttpResponse<byte[]> icon = client.send(iconRequest, HttpResponse.BodyHandlers.ofByteArray());
+            assertThat(icon.statusCode()).isEqualTo(200);
+            assertThat(icon.headers().firstValue("Content-Type")).contains("image/x-icon");
+            assertThat(icon.body()).isNotEmpty();
+            HttpResponse<String> head = send(server, "/reader/assets/favicon.ico", "HEAD", null, null);
+            assertThat(head.statusCode()).isEqualTo(200);
+        }
+    }
+
+    @Test
     void canonicalCalendarIndexYearMonthDayAndFragmentKeepSourceProvenance() throws Exception {
         try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
             server.start();
