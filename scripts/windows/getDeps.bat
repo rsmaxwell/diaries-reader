@@ -14,8 +14,8 @@ if errorlevel 1 (
 )
 
 set "PROJECT_DIR=%CD%"
-set "WEB_DIR=%PROJECT_DIR%\diaries-web"
-set "DISTRIBUTION_DIR=%WEB_DIR%\build\install\diaries-web"
+set "WEB_DIR=%PROJECT_DIR%\diaries-reader"
+set "DISTRIBUTION_DIR=%WEB_DIR%\build\install\diaries-reader"
 set "RUNTIME_DIR=%DISTRIBUTION_DIR%\lib"
 set "GRADLE_WRAPPER=%PROJECT_DIR%\gradlew.bat"
 
@@ -33,7 +33,7 @@ if not exist "%GRADLE_WRAPPER%" (
 
 echo Creating the Diaries web runtime distribution...
 
-call "%GRADLE_WRAPPER%" :diaries-web:installDist
+call "%GRADLE_WRAPPER%" :diaries-reader:installDist
 set "EXIT_CODE=%ERRORLEVEL%"
 
 if not "%EXIT_CODE%"=="0" (

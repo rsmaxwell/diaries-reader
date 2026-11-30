@@ -6,7 +6,7 @@ rem
 rem Usage:
 rem     deploy.bat [image-reference]
 rem
-rem The default image reference is diaries-web:local. This development script
+rem The default image reference is diaries-reader:local. This development script
 rem never pushes an image; registry publication belongs to the Jenkins pipeline.
 
 set "SCRIPT_DIR=%~dp0"
@@ -18,7 +18,7 @@ if not "%~2"=="" (
     endlocal & exit /b 2
 )
 
-if not defined IMAGE_REFERENCE set "IMAGE_REFERENCE=diaries-web:local"
+if not defined IMAGE_REFERENCE set "IMAGE_REFERENCE=diaries-reader:local"
 
 pushd "%SCRIPT_DIR%..\..\.." >nul 2>&1
 if errorlevel 1 (
@@ -28,7 +28,7 @@ if errorlevel 1 (
 )
 
 set "PROJECT_DIR=%CD%"
-set "DOCKERFILE=%PROJECT_DIR%\diaries-web\Dockerfile"
+set "DOCKERFILE=%PROJECT_DIR%\diaries-reader\Dockerfile"
 
 if not exist "%DOCKERFILE%" (
     echo ERROR: Diaries web Dockerfile not found: "%DOCKERFILE%" >&2

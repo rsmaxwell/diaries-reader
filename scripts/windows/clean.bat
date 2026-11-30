@@ -31,7 +31,7 @@ if not exist "%GRADLE_WRAPPER%" (
 
 echo Cleaning Diaries web...
 
-call "%GRADLE_WRAPPER%" :diaries-web:clean
+call "%GRADLE_WRAPPER%" :diaries-reader:clean
 set "EXIT_CODE=%ERRORLEVEL%"
 
 if not "%EXIT_CODE%"=="0" (

@@ -77,7 +77,7 @@ sourceSets.main.resources.srcDir generatedBuildInfoDirectory
 
 tasks.register('generateBuildInfo') {
     group = 'build'
-    description = 'Generates diaries-web build information.'
+    description = 'Generates diaries-reader build information.'
     outputs.file generatedBuildInfoFile
     outputs.upToDateWhen { false }
 
@@ -86,7 +86,7 @@ tasks.register('generateBuildInfo') {
         outputFile.parentFile.mkdirs()
 
         def properties = new Properties()
-        properties.setProperty('name', 'diaries-web')
+        properties.setProperty('name', 'diaries-reader')
         properties.setProperty('version', webProjectVersion)
         properties.setProperty('buildId', System.getenv('BUILD_ID') ?: '(none)')
         properties.setProperty(
@@ -134,19 +134,19 @@ tasks.named('run') {
 }
 
 tasks.named('jar') {
-    archiveBaseName.set('diaries-web')
+    archiveBaseName.set('diaries-reader')
     archiveClassifier.set('')
     manifest {
         attributes(
             'Main-Class': webMainClass,
-            'Implementation-Title': 'diaries-web',
+            'Implementation-Title': 'diaries-reader',
             'Implementation-Version': project.version
         )
     }
 }
 
 tasks.named('shadowJar') {
-    archiveBaseName.set('diaries-web')
+    archiveBaseName.set('diaries-reader')
     archiveClassifier.set('fat')
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     filesMatching(['META-INF/services/**', 'META-INF/*.kotlin_module']) {
@@ -156,7 +156,7 @@ tasks.named('shadowJar') {
     manifest {
         attributes(
             'Main-Class': webMainClass,
-            'Implementation-Title': 'diaries-web',
+            'Implementation-Title': 'diaries-reader',
             'Implementation-Version': project.version
         )
     }

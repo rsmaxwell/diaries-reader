@@ -22,7 +22,7 @@ echo Diaries Reader regression checks
 echo Working directory: %CD%
 echo.
 echo === Reader tests and build ===
-call "%GRADLE_WRAPPER%" :diaries-web:test :diaries-web:build --console=plain
+call "%GRADLE_WRAPPER%" :diaries-reader:test :diaries-reader:build --console=plain
 set "EXIT_CODE=%ERRORLEVEL%"
 if not "%EXIT_CODE%"=="0" (
     echo.

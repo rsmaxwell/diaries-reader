@@ -31,9 +31,9 @@ if errorlevel 1 (
 )
 
 set "PROJECT_DIR=%CD%"
-set "WEB_DIR=%PROJECT_DIR%\diaries-web"
+set "WEB_DIR=%PROJECT_DIR%\diaries-reader"
 set "GRADLE_WRAPPER=%PROJECT_DIR%\gradlew.bat"
-set "LAUNCHER=%WEB_DIR%\build\install\diaries-web\bin\diaries-web.bat"
+set "LAUNCHER=%WEB_DIR%\build\install\diaries-reader\bin\diaries-reader.bat"
 
 if not exist "%WEB_DIR%" (
     echo ERROR: Diaries web directory not found: "%WEB_DIR%" >&2
@@ -68,7 +68,7 @@ if not defined DIARIES_WEB_MQTT_PASSWORD (
 
 echo Preparing the Diaries web runtime distribution...
 
-call "%GRADLE_WRAPPER%" :diaries-web:installDist
+call "%GRADLE_WRAPPER%" :diaries-reader:installDist
 set "EXIT_CODE=%ERRORLEVEL%"
 
 if not "%EXIT_CODE%"=="0" (

@@ -28,7 +28,7 @@ if not exist "%GRADLE_WRAPPER%" (
 
 echo Building Diaries web...
 
-call "%GRADLE_WRAPPER%" :diaries-web:build
+call "%GRADLE_WRAPPER%" :diaries-reader:build
 set "EXIT_CODE=%ERRORLEVEL%"
 
 if not "%EXIT_CODE%"=="0" (

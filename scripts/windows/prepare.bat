@@ -32,7 +32,7 @@ if not exist "%GRADLE_WRAPPER%" (
 
 echo Generating Diaries web build information...
 
-call "%GRADLE_WRAPPER%" :diaries-web:generateBuildInfo --rerun-tasks
+call "%GRADLE_WRAPPER%" :diaries-reader:generateBuildInfo --rerun-tasks
 set "EXIT_CODE=%ERRORLEVEL%"
 
 if not "%EXIT_CODE%"=="0" (

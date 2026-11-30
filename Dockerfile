@@ -3,11 +3,11 @@ WORKDIR /workspace
 
 COPY gradlew gradlew.bat settings.gradle build.gradle ./
 COPY gradle ./gradle
-COPY diaries-web ./diaries-web
+COPY diaries-reader ./diaries-reader
 
 RUN mkdir -p diaries-responder \
     && chmod +x gradlew \
-    && ./gradlew :diaries-web:test :diaries-web:shadowJar --no-daemon
+    && ./gradlew :diaries-reader:test :diaries-reader:shadowJar --no-daemon
 
 FROM eclipse-temurin:25-jre-alpine
 WORKDIR /opt/diaries-web
@@ -16,7 +16,7 @@ RUN addgroup -S diaries \
     && adduser -S -G diaries -h /opt/diaries-web diaries
 
 COPY --from=build \
-    /workspace/diaries-web/build/libs/diaries-web-*-fat.jar \
+    /workspace/diaries-reader/build/libs/diaries-reader-*-fat.jar \
     /opt/diaries-web/diaries-web.jar
 
 USER diaries
