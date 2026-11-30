@@ -1,4 +1,4 @@
-# Diaries web
+# Diaries reader
 
 `diaries-web` is the server-side, read-only web projection for Diaries. It does
 not replace or deprecate `diaries-client`: editors continue to use the Angular
