@@ -76,7 +76,7 @@ class Step12MqttHttpIntegrationTest {
                         Duration.ofSeconds(2), Duration.ofSeconds(12));
                         MqttProjectionClient reader = new MqttProjectionClient(
                                 mqttConfig(broker, "step12-reader"),
-                                new MqttCredentials("diaries-web", READER_PASSWORD),
+                                new MqttCredentials("diaries-reader", READER_PASSWORD),
                                 projection);
                         WebServer web = web(projection)) {
                     web.start();
@@ -240,8 +240,8 @@ class Step12MqttHttpIntegrationTest {
                         assertThat(rpcReceived.await(750, TimeUnit.MILLISECONDS)).isFalse();
                     }
 
-                    // The actual diaries-web ACL must not allow writes or RPC.
-                    MqttAsyncClient webIdentity = connected(uri, "diaries-web", READER_PASSWORD, null);
+                    // The actual diaries-reader ACL must not allow writes or RPC.
+                    MqttAsyncClient webIdentity = connected(uri, "diaries-reader", READER_PASSWORD, null);
                     try {
                         assertPublishDenied(webIdentity, "diaries/rpc/request");
                         assertThat(rpcReceived.await(750, TimeUnit.MILLISECONDS)).isFalse();
@@ -273,7 +273,7 @@ class Step12MqttHttpIntegrationTest {
                         Duration.ofMillis(1500), Duration.ofSeconds(30));
                         MqttProjectionClient reader = new MqttProjectionClient(
                                 mqttConfig(broker, "step12-large-reader"),
-                                new MqttCredentials("diaries-web", READER_PASSWORD),
+                                new MqttCredentials("diaries-reader", READER_PASSWORD),
                                 projection);
                         WebServer web = web(projection)) {
                     web.start();
@@ -314,13 +314,13 @@ class Step12MqttHttpIntegrationTest {
         return new GenericContainer<>(DockerImageName.parse("eclipse-mosquitto:2.0.22"))
                 .withExposedPorts(1883)
                 .withCopyToContainer(Transferable.of(brokerConfig(), 0644), "/tmp/mosquitto.conf")
-                .withCopyToContainer(Transferable.of(brokerAcl(), 0644), "/tmp/diaries-web-acl")
+                .withCopyToContainer(Transferable.of(brokerAcl(), 0644), "/tmp/diaries-reader-acl")
                 .withCommand("sh", "-c",
-                        "mosquitto_passwd -b -c /tmp/diaries-web-passwords publisher " + PUBLISHER_PASSWORD
-                                + " && mosquitto_passwd -b /tmp/diaries-web-passwords diaries-web " + READER_PASSWORD
-                                + " && mosquitto_passwd -b /tmp/diaries-web-passwords reader-no-image "
+                        "mosquitto_passwd -b -c /tmp/diaries-reader-passwords publisher " + PUBLISHER_PASSWORD
+                                + " && mosquitto_passwd -b /tmp/diaries-reader-passwords diaries-reader " + READER_PASSWORD
+                                + " && mosquitto_passwd -b /tmp/diaries-reader-passwords reader-no-image "
                                 + READER_NO_IMAGE_PASSWORD
-                                + " && chmod 644 /tmp/diaries-web-passwords /tmp/diaries-web-acl"
+                                + " && chmod 644 /tmp/diaries-reader-passwords /tmp/diaries-reader-acl"
                                 + " && mosquitto -c /tmp/mosquitto.conf >/tmp/mosquitto.log 2>&1 &"
                                 + " while true; do sleep 1; done");
     }
@@ -329,8 +329,8 @@ class Step12MqttHttpIntegrationTest {
         return """
                 listener 1883
                 allow_anonymous false
-                password_file /tmp/diaries-web-passwords
-                acl_file /tmp/diaries-web-acl
+                password_file /tmp/diaries-reader-passwords
+                acl_file /tmp/diaries-reader-acl
                 persistence false
                 log_dest stdout
                 max_inflight_messages 20
@@ -451,7 +451,7 @@ class Step12MqttHttpIntegrationTest {
     private static WebServer web(ProjectionService projection) {
         return new WebServer(
                 TestData.config(""), projection,
-                new BuildInfo("diaries-web", "step12", "test", "test", "test", "test", "test"));
+                new BuildInfo("diaries-reader", "step12", "test", "test", "test", "test", "test"));
     }
 
     private static MqttConfig mqttConfig(GenericContainer<?> broker, String clientId) {
@@ -535,7 +535,7 @@ class Step12MqttHttpIntegrationTest {
         } catch (MqttException exception) {
             denied = true;
         }
-        assertThat(denied).as("broker must reject diaries-web publish to %s", topic).isTrue();
+        assertThat(denied).as("broker must reject diaries-reader publish to %s", topic).isTrue();
     }
 
     private static String fixture(String name) throws Exception {

@@ -25,7 +25,7 @@ public record BuildInfo(
             // Safe fallback below keeps local builds runnable.
         }
         return new BuildInfo(
-                properties.getProperty("name", "diaries-web"),
+                properties.getProperty("name", "diaries-reader"),
                 properties.getProperty("version", "unknown"),
                 properties.getProperty("buildId", "(none)"),
                 properties.getProperty("buildDate", "unknown"),

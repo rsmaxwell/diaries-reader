@@ -27,7 +27,7 @@ public final class DiariesWeb {
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
         } catch (Exception exception) {
-            System.err.println("Unable to start diaries-web: " + exception.getMessage());
+            System.err.println("Unable to start diaries-reader: " + exception.getMessage());
             System.exit(1);
         }
     }
@@ -43,12 +43,12 @@ public final class DiariesWeb {
                 WebServer webServer = new WebServer(config, projection, BuildInfo.load());
                 MqttProjectionClient mqtt = new MqttProjectionClient(
                         config.mqtt(), loaded.credentials(), projection)) {
-            Thread shutdownHook = new Thread(stopped::countDown, "diaries-web-shutdown");
+            Thread shutdownHook = new Thread(stopped::countDown, "diaries-reader-shutdown");
             Runtime.getRuntime().addShutdownHook(shutdownHook);
             try {
                 webServer.start();
                 mqtt.start();
-                log.info("diaries-web is listening on {}:{}{}",
+                log.info("diaries-reader is listening on {}:{}{}",
                         config.http().host(), webServer.port(), config.http().basePath());
                 stopped.await();
             } finally {

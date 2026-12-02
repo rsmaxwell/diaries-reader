@@ -186,7 +186,7 @@ public final class TestData {
     public static AppConfig config(String basePath) {
         return new AppConfig(
                 new AppConfig.HttpConfig("127.0.0.1", 0, basePath, "https://reader.example.test"),
-                new AppConfig.MqttConfig("broker", 1883, "diaries-web", "diaries", 30, 2, 1, true),
+                new AppConfig.MqttConfig("broker", 1883, "diaries-reader", "diaries", 30, 2, 1, true),
                 new AppConfig.ProjectionConfig(20, 2),
                 new AppConfig.ContentConfig(
                         "http://diaries-responder:8080",

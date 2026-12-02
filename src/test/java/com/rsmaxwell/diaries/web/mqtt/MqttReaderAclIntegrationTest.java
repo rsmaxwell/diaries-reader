@@ -49,20 +49,20 @@ class MqttReaderAclIntegrationTest {
             .withCopyFileToContainer(
                     MountableFile.forClasspathResource("mosquitto/mosquitto.conf"),
                     "/tmp/mosquitto.conf")
-            .withCopyToContainer(Transferable.of(brokerAcl(), 0644), "/tmp/diaries-web-acl")
+            .withCopyToContainer(Transferable.of(brokerAcl(), 0644), "/tmp/diaries-reader-acl")
             .withCommand(
                     "sh", "-c",
-                    "mosquitto_passwd -b -c /tmp/diaries-web-passwords publisher " + PUBLISHER_PASSWORD
-                            + " && mosquitto_passwd -b /tmp/diaries-web-passwords diaries-web " + READER_PASSWORD
-                            + " && mosquitto_passwd -b /tmp/diaries-web-passwords reader-no-image "
+                    "mosquitto_passwd -b -c /tmp/diaries-reader-passwords publisher " + PUBLISHER_PASSWORD
+                            + " && mosquitto_passwd -b /tmp/diaries-reader-passwords diaries-reader " + READER_PASSWORD
+                            + " && mosquitto_passwd -b /tmp/diaries-reader-passwords reader-no-image "
                             + READER_NO_IMAGE_PASSWORD
-                            + " && chmod 644 /tmp/diaries-web-passwords /tmp/diaries-web-acl"
+                            + " && chmod 644 /tmp/diaries-reader-passwords /tmp/diaries-reader-acl"
                             + " && mosquitto -c /tmp/mosquitto.conf &"
                             + " while true; do sleep 1; done");
 
     private static byte[] brokerAcl() {
         try {
-            // Gradle runs :diaries-web:test in the web subproject. Exercise the actual local ACL.
+            // Gradle runs :diaries-reader:test in the web subproject. Exercise the actual local ACL.
             return (Files.readString(Path.of("../config/mosquitto/aclfile.txt")) + """
 
                     user publisher
@@ -88,7 +88,7 @@ class MqttReaderAclIntegrationTest {
         AtomicReference<String> payload = new AtomicReference<>();
         MqttAsyncClient reader = connected(
                 uri,
-                "diaries-web",
+                "diaries-reader",
                 READER_PASSWORD,
                 new RecordingCallback((topic, message) -> {
                     if (topic.equals("diaries/images/60")) {
@@ -115,7 +115,7 @@ class MqttReaderAclIntegrationTest {
     @Test
     void readerAclAllowsOnlyTheFiveCanonicalLookupFamilies() throws Exception {
         String uri = brokerUri();
-        MqttAsyncClient reader = connected(uri, "diaries-web", READER_PASSWORD, null);
+        MqttAsyncClient reader = connected(uri, "diaries-reader", READER_PASSWORD, null);
         try {
             for (String filter : List.of(
                     "diaries/diaries/+",
@@ -184,7 +184,7 @@ class MqttReaderAclIntegrationTest {
             try (ProjectionService projection = new ProjectionService(
                     Duration.ofMillis(100), Duration.ofSeconds(4));
                     MqttProjectionClient reader = new MqttProjectionClient(mqttConfig(),
-                            new MqttCredentials("diaries-web", READER_PASSWORD), projection)) {
+                            new MqttCredentials("diaries-reader", READER_PASSWORD), projection)) {
                 reader.start();
                 await().atMost(Duration.ofSeconds(5)).until(() -> projection.status().ready());
                 assertThat(projection.snapshot().imageCount()).isEqualTo(1);
@@ -201,7 +201,7 @@ class MqttReaderAclIntegrationTest {
     private static void assertReaderSubscribeDenied(String uri, String filter) throws Exception {
         var received = new LinkedBlockingQueue<String>();
         MqttAsyncClient publisher = connected(uri, "publisher", PUBLISHER_PASSWORD, null);
-        MqttAsyncClient reader = connected(uri, "diaries-web", READER_PASSWORD,
+        MqttAsyncClient reader = connected(uri, "diaries-reader", READER_PASSWORD,
                 new RecordingCallback((topic, message) -> received.add(topic)));
         filter = filter.replace("%c", reader.getClientId());
         String forbiddenTopic = filter.replace("#", "step4-probe").replace("+", "999");
@@ -231,7 +231,7 @@ class MqttReaderAclIntegrationTest {
                 "publisher",
                 PUBLISHER_PASSWORD,
                 new RecordingCallback((ignoredTopic, ignoredMessage) -> received.countDown()));
-        MqttAsyncClient reader = connected(uri, "diaries-web", READER_PASSWORD, null);
+        MqttAsyncClient reader = connected(uri, "diaries-reader", READER_PASSWORD, null);
         try {
             IMqttToken subscribe = verifier.subscribe(new MqttSubscription(topic, 1));
             subscribe.waitForCompletion(3_000);

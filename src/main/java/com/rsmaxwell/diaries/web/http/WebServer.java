@@ -168,7 +168,7 @@ public final class WebServer implements AutoCloseable {
 
     public void start() {
         app.start(config.http().host(), config.http().port());
-        log.info("diaries-web HTTP server listening on {}:{}{}", config.http().host(), port(), config.http().basePath());
+        log.info("diaries-reader HTTP server listening on {}:{}{}", config.http().host(), port(), config.http().basePath());
     }
 
     public int port() {

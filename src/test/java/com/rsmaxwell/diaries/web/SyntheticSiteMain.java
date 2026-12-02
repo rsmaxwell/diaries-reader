@@ -51,7 +51,7 @@ public final class SyntheticSiteMain {
         WebServer server = new WebServer(
                 config,
                 projection,
-                new BuildInfo("diaries-web", "browser-smoke", "synthetic", "synthetic",
+                new BuildInfo("diaries-reader", "browser-smoke", "synthetic", "synthetic",
                         "synthetic", "synthetic", "synthetic"));
         HttpServer contentServer = syntheticContentServer();
 

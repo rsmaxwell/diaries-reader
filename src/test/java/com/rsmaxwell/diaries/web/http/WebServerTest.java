@@ -338,7 +338,7 @@ class WebServerTest {
 
     private WebServer server(ProjectionService projection) {
         return new WebServer(TestData.config("/reader"), projection,
-                new BuildInfo("diaries-web", "test", "build", "date", "commit", "branch", "url"));
+                new BuildInfo("diaries-reader", "test", "build", "date", "commit", "branch", "url"));
     }
 
     private HttpResponse<String> get(WebServer server, String path) throws Exception {

@@ -5,8 +5,8 @@
 !build.gradle
 !gradle/
 !gradle/**
-!diaries-web/
-!diaries-web/**
-diaries-web/build/
-diaries-web/change-control/
-diaries-web/.git/
+!diaries-reader/
+!diaries-reader/**
+diaries-reader/build/
+diaries-reader/change-control/
+diaries-reader/.git/

@@ -40,12 +40,12 @@ public final class ProjectionService implements AutoCloseable {
             throw new IllegalArgumentException("replay timeout must exceed quiet period");
         }
         this.updater = Executors.newSingleThreadExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "diaries-web-projection");
+            Thread thread = new Thread(runnable, "diaries-reader-projection");
             thread.setDaemon(true);
             return thread;
         });
         this.timer = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "diaries-web-replay-timer");
+            Thread thread = new Thread(runnable, "diaries-reader-replay-timer");
             thread.setDaemon(true);
             return thread;
         });

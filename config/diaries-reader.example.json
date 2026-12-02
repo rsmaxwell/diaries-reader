@@ -1,14 +1,14 @@
 {
   "http": {
     "host": "0.0.0.0",
-    "port": 8082,
-    "basePath": "/diaries",
-    "publicBaseUrl": "http://localhost:8082"
+    "port": 8080,
+    "basePath": "/",
+    "publicBaseUrl": "http://localhost:8080"
   },
   "mqtt": {
-    "host": "diaries-mqtt",
+    "host": "localhost",
     "port": 1883,
-    "clientId": "diaries-web",
+    "clientId": "diaries-reader",
     "topicPrefix": "diaries",
     "keepAliveSeconds": 30,
     "connectTimeoutSeconds": 10,
@@ -20,8 +20,8 @@
     "initialReplayTimeoutSeconds": 30
   },
   "content": {
-    "responderBaseUrl": "http://diaries-responder:8081",
-    "publicResponderBaseUrl": "http://localhost:8081",
+    "responderBaseUrl": "http://localhost:8081",
+    "publicResponderBaseUrl": "/diaries-responder",
     "diariesPath": "diaries",
     "filesPath": "files"
   },

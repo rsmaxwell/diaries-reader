@@ -14,7 +14,7 @@ if errorlevel 1 (
 )
 
 set "PROJECT_DIR=%CD%"
-set "WEB_DIR=%PROJECT_DIR%\diaries-web"
+set "WEB_DIR=%PROJECT_DIR%\diaries-reader"
 set "GRADLE_WRAPPER=%PROJECT_DIR%\gradlew.bat"
 
 if not exist "%WEB_DIR%" (

@@ -18,8 +18,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 public final class ConfigLoader {
-    public static final String MQTT_USERNAME = "DIARIES_WEB_MQTT_USERNAME";
-    public static final String MQTT_PASSWORD = "DIARIES_WEB_MQTT_PASSWORD";
+    public static final String MQTT_USERNAME = "DIARIES_READER_MQTT_USERNAME";
+    public static final String MQTT_PASSWORD = "DIARIES_READER_MQTT_PASSWORD";
 
     private final ObjectMapper objectMapper = new ObjectMapper()
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, true);
@@ -33,7 +33,7 @@ public final class ConfigLoader {
         Options options = options();
         CommandLine commandLine = new DefaultParser().parse(options, args);
         if (commandLine.hasOption("help")) {
-            new HelpFormatter().printHelp("diaries-web", options);
+            new HelpFormatter().printHelp("diaries-reader", options);
             throw new IllegalArgumentException("help requested");
         }
         String configPath = commandLine.getOptionValue("config");
@@ -65,7 +65,7 @@ public final class ConfigLoader {
                 .longOpt("config")
                 .hasArg()
                 .argName("file")
-                .desc("Path to diaries-web JSON configuration")
+                .desc("Path to diaries-reader JSON configuration")
                 .build());
         options.addOption(Option.builder("h")
                 .longOpt("help")

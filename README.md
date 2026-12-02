@@ -1,7 +1,7 @@
 # Diaries reader
 
-`diaries-web` is the server-side, read-only web projection for Diaries. It does
-not replace or deprecate `diaries-client`: editors continue to use the Angular
+`diaries-reader` is the server-side, read-only web projection for Diaries. It does
+not replace or deprecate `diaries-editor`: editors continue to use the Angular
 client to authenticate, lock, create and maintain fragments. The
 `diaries-responder` remains authoritative for validation, persistence, MQTT
 RPC, locking and publication of the canonical retained model.
@@ -10,7 +10,7 @@ The service subscribes to five retained MQTT lookup families, builds an
 in-memory model, and renders ordinary HTML for browser GET requests:
 
 ```text
-diaries-responder -> retained MQTT objects -> diaries-web projection -> HTML
+diaries-responder -> retained MQTT objects -> diaries-reader projection -> HTML
        |                                                  |
        +-> PostgreSQL durable source                      +-> no writes
 ```
@@ -22,21 +22,21 @@ existing read-only HTTP/static route.
 ## Parent project ownership
 
 This directory is both a Git submodule of `diaries` and the Gradle subproject
-`:diaries-web`. The Gradle root, wrapper, plugin catalog and version catalog are
+`:diaries-reader`. The Gradle root, wrapper, plugin catalog and version catalog are
 owned by the parent `diaries` checkout. Run all Gradle commands from there; do
 not add a wrapper, `settings.gradle`, or `gradle/` directory here.
 
 ```powershell
 cd diaries
-.\gradlew.bat :diaries-web:test
-.\gradlew.bat :diaries-web:build
-.\gradlew.bat :diaries-web:shadowJar
+.\gradlew.bat :diaries-reader:test
+.\gradlew.bat :diaries-reader:build
+.\gradlew.bat :diaries-reader:shadowJar
 ```
 
-The fat JAR is written under `diaries-web/build/libs/`.
+The fat JAR is written under `diaries-reader/build/libs/`.
 
 For a browser-only smoke check with synthetic (non-MQTT) data, run
-`:diaries-web:runSyntheticSite` and open `http://127.0.0.1:18082`. The harness
+`:diaries-reader:runSyntheticSite` and open `http://127.0.0.1:18082`. The harness
 lives in the test source set and is never packaged in the application JAR.
 
 Windows development helpers are under `scripts/windows`:
@@ -46,15 +46,15 @@ build.bat                  test and build the web subproject
 clean.bat                  remove Gradle-generated web output
 prepare.bat                regenerate build-info.properties
 getDeps.bat                create the Application-plugin runtime distribution
-run-web.bat [config]       build and run that distribution
+run-reader.bat [config]       build and run that distribution
 deploy.bat [image]         build a local image; never push it
 ```
 
-`run-web.bat` defaults to
-`%USERPROFILE%\.diaries\diaries-web.json` and requires the two MQTT credential
+`run-reader.bat` defaults to
+`%USERPROFILE%\.diaries\diaries-reader.json` and requires the two MQTT credential
 environment variables described below. `deploy.bat` defaults to the local image
-name `diaries-web:local`; registry publication remains the responsibility of
-the `diaries-web-pipeline` Jenkins job.
+name `diaries-reader:local`; registry publication remains the responsibility of
+the `diaries-reader-pipeline` Jenkins job.
 
 ## Retained projection
 
@@ -73,7 +73,7 @@ Image snapshot storage and rendering remain later steps of that feature.
 Every SUBACK result must succeed before replay can become ready. Mosquitto's
 file ACL can acknowledge a filter while withholding unauthorized messages, so
 deployment must also verify retained Image delivery using the actual
-`diaries-web` identity; readiness alone cannot prove the broker ACL is correct.
+`diaries-reader` identity; readiness alone cannot prove the broker ACL is correct.
 
 Empty retained payloads are tombstones. Topic and payload IDs must agree;
 invalid payloads are rejected without replacing the last valid snapshot.
@@ -148,13 +148,13 @@ fragment content diagnostics.
 
 ## Configuration and secrets
 
-Copy `config/diaries-web.example.json` for a directly run service. The strict
+Copy `config/diaries-reader.example.json` for a directly run service. The strict
 JSON schema has `http`, `mqtt`, `projection`, `content` and `site` sections.
 MQTT credentials are deliberately absent from the file and are required in:
 
 ```text
-DIARIES_WEB_MQTT_USERNAME
-DIARIES_WEB_MQTT_PASSWORD
+DIARIES_READER_MQTT_USERNAME
+DIARIES_READER_MQTT_PASSWORD
 ```
 
 The committed Docker example uses the local Compose service names. Adjust
@@ -167,7 +167,7 @@ must not be replaced with an internal Docker DNS name merely because
 `content.filesPath` names the responder Files route as literal path segments and
 defaults to `files` when the property is absent. Nested routes are supported
 (for example `archive/files`); do not pre-percent-encode the setting. Catalogue
-Image paths and this route are encoded by `diaries-web` at URL construction.
+Image paths and this route are encoded by `diaries-reader` at URL construction.
 
 Because configuration decoding is strict, deploy a binary which understands
 `content.filesPath` before adding that property to an existing generated or
@@ -178,12 +178,12 @@ production JSON file. Omitting it remains compatible and produces the old
 For development infrastructure, run Mosquitto/responder as usual and start:
 
 ```powershell
-$env:DIARIES_WEB_MQTT_USERNAME='diaries-web'
-$env:DIARIES_WEB_MQTT_PASSWORD='<local password>'
-.\gradlew.bat :diaries-web:run --args='--config diaries-web/config/diaries-web.example.json'
+$env:DIARIES_READER_MQTT_USERNAME='diaries-reader'
+$env:DIARIES_READER_MQTT_PASSWORD='<local password>'
+.\gradlew.bat :diaries-reader:run --args='--config diaries-reader/config/diaries-reader.example.json'
 ```
 
-Never commit credentials. Add `diaries-web` to the external Mosquitto password
+Never commit credentials. Add `diaries-reader` to the external Mosquitto password
 source and regenerate the ignored password database.
 
 ## Container
@@ -192,12 +192,12 @@ The image must be built from the parent `diaries` directory because it uses the
 parent Gradle wrapper and version catalog:
 
 ```powershell
-docker build -f diaries-web/Dockerfile -t diaries-web:local .
+docker build -f diaries-reader/Dockerfile -t diaries-reader:local .
 ```
 
 The multi-stage image runs as a non-root user, exposes only port 8082, has no DB
 or NAS volume, and checks `/health/ready`. Mount configuration read-only at
-`/config/diaries-web.json` and inject the two credential environment variables.
+`/config/diaries-reader.json` and inject the two credential environment variables.
 
 ## Dependency choices
 
@@ -218,7 +218,7 @@ The 0051-compatible production public reader image is `rsmaxwell/diaries-web:0.0
 ## Troubleshooting
 
 - `installDist` says the installation directory is neither empty nor an
-  installation: inspect `build/install/diaries-web`. A directory containing
+  installation: inspect `build/install/diaries-reader`. A directory containing
   only dependency JARs under `lib`, with no `bin`, is incomplete. `build.bat`
   builds the distribution archives but does not repair this installed copy.
   For this specific generated-files-only case, stop the web application and
@@ -226,12 +226,12 @@ The 0051-compatible production public reader image is `rsmaxwell/diaries-web:0.0
   From the parent `diaries` directory in PowerShell:
 
   ```powershell
-  .\gradlew.bat :diaries-web:startScripts
+  .\gradlew.bat :diaries-reader:startScripts
   if ($LASTEXITCODE -ne 0) { throw 'Launcher generation failed' }
-  $webInstall = 'diaries-web/build/install/diaries-web'
-  New-Item -ItemType Directory -Path "$webInstall/bin" -ErrorAction Stop
-  Copy-Item -LiteralPath 'diaries-web/build/scripts/diaries-web', 'diaries-web/build/scripts/diaries-web.bat' -Destination "$webInstall/bin" -ErrorAction Stop
-  .\gradlew.bat :diaries-web:installDist
+  $readerInstall = 'diaries-reader/build/install/diaries-reader'
+  New-Item -ItemType Directory -Path "$readerInstall/bin" -ErrorAction Stop
+  Copy-Item -LiteralPath 'diaries-reader/build/scripts/diaries-reader', 'diaries-reader/build/scripts/diaries-reader.bat' -Destination "$readerInstall/bin" -ErrorAction Stop
+  .\gradlew.bat :diaries-reader:installDist
   if ($LASTEXITCODE -ne 0) { throw 'Distribution installation failed' }
   ```
 
@@ -244,8 +244,8 @@ The 0051-compatible production public reader image is `rsmaxwell/diaries-web:0.0
 - Stale object after reconnect: readiness must remain false until a fresh empty
   staging generation swaps; never reuse the prior active map as staging.
 - Missing scan: inspect the rendered URL, public responder base URL, reverse
-  proxy/static route and the responder/NAS path. `diaries-web` does not mount or
+  proxy/static route and the responder/NAS path. `diaries-reader` does not mount or
   read NAS content.
 
-Rollback consists of stopping/removing only `diaries-web` and its public route.
+Rollback consists of stopping/removing only `diaries-reader` and its public route.
 The editor, responder, database and retained state are unchanged.

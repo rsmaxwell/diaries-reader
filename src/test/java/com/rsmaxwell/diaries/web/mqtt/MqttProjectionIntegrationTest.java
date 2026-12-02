@@ -51,12 +51,12 @@ class MqttProjectionIntegrationTest {
                     "/tmp/mosquitto.conf")
             .withCopyFileToContainer(
                     MountableFile.forClasspathResource("mosquitto/acl"),
-                    "/tmp/diaries-web-acl")
+                    "/tmp/diaries-reader-acl")
             .withCommand(
                     "sh", "-c",
-                    "mosquitto_passwd -b -c /tmp/diaries-web-passwords publisher " + PUBLISHER_PASSWORD
-                            + " && mosquitto_passwd -b /tmp/diaries-web-passwords reader " + READER_PASSWORD
-                            + " && chmod 644 /tmp/diaries-web-passwords /tmp/diaries-web-acl"
+                    "mosquitto_passwd -b -c /tmp/diaries-reader-passwords publisher " + PUBLISHER_PASSWORD
+                            + " && mosquitto_passwd -b /tmp/diaries-reader-passwords reader " + READER_PASSWORD
+                            + " && chmod 644 /tmp/diaries-reader-passwords /tmp/diaries-reader-acl"
                             + " && mosquitto -c /tmp/mosquitto.conf &"
                             + " while true; do sleep 1; done");
 
@@ -79,7 +79,7 @@ class MqttProjectionIntegrationTest {
                     WebServer web = new WebServer(
                             TestData.config(""),
                             projection,
-                            new BuildInfo("diaries-web", "integration", "test", "test", "test", "test", "test"))) {
+                            new BuildInfo("diaries-reader", "integration", "test", "test", "test", "test", "test"))) {
                 web.start();
                 subscriber.start();
                 await().atMost(Duration.ofSeconds(10)).until(() -> projection.status().ready());
@@ -145,7 +145,7 @@ class MqttProjectionIntegrationTest {
                     catalogueImage(id));
                 try(ProjectionService projection=new ProjectionService(Duration.ofMillis(200),Duration.ofSeconds(5));
                         MqttProjectionClient reader=new MqttProjectionClient(mqttConfig(MOSQUITTO.getHost(),MOSQUITTO.getMappedPort(1883)),new MqttCredentials("reader",READER_PASSWORD),projection);
-                        WebServer web=new WebServer(TestData.config(""),projection,new BuildInfo("diaries-web","phase9","test","test","test","test","test"))) {
+                        WebServer web=new WebServer(TestData.config(""),projection,new BuildInfo("diaries-reader","phase9","test","test","test","test","test"))) {
                     web.start();reader.start();
                     await().atMost(Duration.ofSeconds(10)).until(()->projection.status().ready());
                     assertThat(projection.snapshot().imageCount()).isEqualTo(count);

@@ -53,7 +53,7 @@ public final class MqttProjectionClient implements AutoCloseable, MqttCallback {
         this.topicParser = new TopicParser(config.topicPrefix());
         this.decoder = new RetainedMessageDecoder(topicParser);
         this.lifecycle = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "diaries-web-mqtt-lifecycle");
+            Thread thread = new Thread(runnable, "diaries-reader-mqtt-lifecycle");
             thread.setDaemon(true);
             return thread;
         });
@@ -80,7 +80,7 @@ public final class MqttProjectionClient implements AutoCloseable, MqttCallback {
             return;
         }
         try {
-            log.info("Connecting diaries-web MQTT subscriber to {}", config.serverUri());
+            log.info("Connecting diaries-reader MQTT subscriber to {}", config.serverUri());
             client.connect(connectionOptions)
                     .waitForCompletion(config.connectTimeoutSeconds() * 1000L);
         } catch (MqttException exception) {

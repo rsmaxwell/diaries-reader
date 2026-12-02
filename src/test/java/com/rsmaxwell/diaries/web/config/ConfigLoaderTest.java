@@ -10,9 +10,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class ConfigLoaderTest {
-    private final Path example = Path.of("config", "diaries-web.example.json");
+    private final Path example = Path.of("config", "diaries-reader.example.json");
     private final Map<String, String> credentials = Map.of(
-            ConfigLoader.MQTT_USERNAME, "diaries-web",
+            ConfigLoader.MQTT_USERNAME, "diaries-reader",
             ConfigLoader.MQTT_PASSWORD, "secret-value");
 
     @Test
@@ -22,7 +22,7 @@ class ConfigLoaderTest {
         assertThat(loaded.config().mqtt().topicPrefix()).isEqualTo("diaries");
         assertThat(loaded.config().content().publicResponderBaseUrl()).isEqualTo("/diaries-responder");
         assertThat(loaded.config().content().filesPath()).isEqualTo("files");
-        assertThat(loaded.credentials().username()).isEqualTo("diaries-web");
+        assertThat(loaded.credentials().username()).isEqualTo("diaries-reader");
         assertThat(loaded.credentials().toString())
                 .contains("********")
                 .doesNotContain("secret-value");
@@ -32,7 +32,7 @@ class ConfigLoaderTest {
     void defaultsFilesPathForOlderConfigurationWhichOmitsIt() throws Exception {
         String json = Files.readString(example)
                 .replace(",\n    \"filesPath\": \"files\"", "");
-        Path legacy = writeTempConfiguration("diaries-web-legacy", json);
+        Path legacy = writeTempConfiguration("diaries-reader-legacy", json);
         try {
             LoadedConfiguration loaded = new ConfigLoader().load(legacy, credentials);
 
@@ -47,7 +47,7 @@ class ConfigLoaderTest {
     void acceptsAndNormalizesCustomNestedFilesRouteWithoutChangingPublicBase() throws Exception {
         String json = Files.readString(example)
                 .replace("\"filesPath\": \"files\"", "\"filesPath\": \"/archive files/catalogue/\"");
-        Path custom = writeTempConfiguration("diaries-web-custom-files", json);
+        Path custom = writeTempConfiguration("diaries-reader-custom-files", json);
         try {
             LoadedConfiguration loaded = new ConfigLoader().load(custom, credentials);
 
@@ -64,7 +64,7 @@ class ConfigLoaderTest {
         String json = Files.readString(example)
                 .replace("\"filesPath\": \"files\"",
                         "\"filesPath\": \"archive/été 100%/catalogue\"");
-        Path custom = writeTempConfiguration("diaries-web-unicode-files", json);
+        Path custom = writeTempConfiguration("diaries-reader-unicode-files", json);
         try {
             LoadedConfiguration loaded = new ConfigLoader().load(custom, credentials);
 
@@ -93,7 +93,7 @@ class ConfigLoaderTest {
             String json = Files.readString(example)
                     .replace("\"filesPath\": \"files\"",
                             "\"filesPath\": \"" + value.replace("\\", "\\\\") + "\"");
-            Path invalid = writeTempConfiguration("diaries-web-files-route", json);
+            Path invalid = writeTempConfiguration("diaries-reader-files-route", json);
             try {
                 assertThatThrownBy(() -> new ConfigLoader().load(invalid, credentials))
                         .as("filesPath %s", value)
@@ -123,7 +123,7 @@ class ConfigLoaderTest {
             String json = Files.readString(example)
                     .replace("\"publicResponderBaseUrl\": \"/diaries-responder\"",
                             "\"publicResponderBaseUrl\": \"" + value.replace("\\", "\\\\") + "\"");
-            Path invalid = writeTempConfiguration("diaries-web-public-base", json);
+            Path invalid = writeTempConfiguration("diaries-reader-public-base", json);
             try {
                 assertThatThrownBy(() -> new ConfigLoader().load(invalid, credentials))
                         .as("publicResponderBaseUrl %s", value)
@@ -141,7 +141,7 @@ class ConfigLoaderTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining(ConfigLoader.MQTT_USERNAME);
 
-        Path invalid = Files.createTempFile("diaries-web-invalid", ".json");
+        Path invalid = Files.createTempFile("diaries-reader-invalid", ".json");
         try {
             Files.writeString(invalid,
                     Files.readString(example).replace(

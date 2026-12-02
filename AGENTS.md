@@ -1,7 +1,7 @@
-# diaries-web guardrails
+# diaries-reader guardrails
 
-`diaries-web` is a read-only, server-rendered projection. It complements and
-must not replace `diaries-client`, which remains the interactive editor.
+`diaries-reader` is a read-only, server-rendered projection. It complements and
+must not replace `diaries-editor`, which remains the interactive editor.
 
 - Consume only the responder's canonical retained Diary, Page, Fragment,
   Marquee and Image lookup topics.
@@ -14,6 +14,6 @@ must not replace `diaries-client`, which remains the interactive editor.
   content only after an atomic ready swap.
 - Sanitize stored fragment HTML before rendering and preserve GET/HEAD-only
   content routes.
-- Build this Git submodule as the `:diaries-web` Gradle subproject using the
+- Build this Git submodule as the `:diaries-reader` Gradle subproject using the
   wrapper and version catalog in the parent `diaries` repository. Do not add a
   nested wrapper, `settings.gradle`, or version catalog.
