@@ -226,7 +226,7 @@ class WebServerTest {
 
     @Test
     void distinguishesProcessLivenessFromProjectionReadiness() throws Exception {
-        try (ProjectionService projection = new ProjectionService(Duration.ofMillis(20), Duration.ofSeconds(2));
+        try (ProjectionService projection = new ProjectionService(Duration.ofSeconds(2));
                 WebServer server = server(projection)) {
             server.start();
             HttpResponse<String> live = get(server, "/reader/health/live");

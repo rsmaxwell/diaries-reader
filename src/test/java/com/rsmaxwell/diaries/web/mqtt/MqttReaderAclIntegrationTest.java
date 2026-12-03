@@ -70,6 +70,7 @@ class MqttReaderAclIntegrationTest {
                     topic readwrite diaries-sync/#
 
                     user reader-no-image
+                    topic read diaries/manifest
                     topic read diaries/diaries/+
                     topic read diaries/pages/+
                     topic read diaries/fragments/+
@@ -113,11 +114,12 @@ class MqttReaderAclIntegrationTest {
     }
 
     @Test
-    void readerAclAllowsOnlyTheFiveCanonicalLookupFamilies() throws Exception {
+    void readerAclAllowsOnlyManifestAndFiveCanonicalLookupFamilies() throws Exception {
         String uri = brokerUri();
         MqttAsyncClient reader = connected(uri, "diaries-reader", READER_PASSWORD, null);
         try {
             for (String filter : List.of(
+                    "diaries/manifest",
                     "diaries/diaries/+",
                     "diaries/pages/+",
                     "diaries/fragments/+",
@@ -133,6 +135,7 @@ class MqttReaderAclIntegrationTest {
         }
 
         for (String filter : List.of(
+                "diaries/manifest/nested",
                 "diaries/dates/#",
                 "diaries/people/+",
                 "diaries/roles/+",
@@ -144,7 +147,7 @@ class MqttReaderAclIntegrationTest {
         }
 
         assertReaderPublishDenied(uri, "diaries/rpc/request");
-        for (String topic : List.of("diaries/diaries/999", "diaries/pages/999",
+        for (String topic : List.of("diaries/manifest", "diaries/diaries/999", "diaries/pages/999",
                 "diaries/fragments/999", "diaries/marquees/999", "diaries/images/999", "diaries-sync/barrier")) {
             assertReaderPublishDenied(uri, topic);
         }
@@ -181,8 +184,9 @@ class MqttReaderAclIntegrationTest {
         try {
             retain(publisher, "diaries/images/60", fixture("image.json"));
             retain(publisher, "diaries/images/61", "{}");
+            retain(publisher, "diaries/manifest", ManifestFixture.counts(0, 0, 0, 0, 2));
             try (ProjectionService projection = new ProjectionService(
-                    Duration.ofMillis(100), Duration.ofSeconds(4));
+                    Duration.ofSeconds(4));
                     MqttProjectionClient reader = new MqttProjectionClient(mqttConfig(),
                             new MqttCredentials("diaries-reader", READER_PASSWORD), projection)) {
                 reader.start();
@@ -194,6 +198,7 @@ class MqttReaderAclIntegrationTest {
         } finally {
             publisher.publish("diaries/images/60", new byte[0], 1, true).waitForCompletion(3000);
             publisher.publish("diaries/images/61", new byte[0], 1, true).waitForCompletion(3000);
+            retain(publisher, "diaries/manifest", "");
             close(publisher);
         }
     }

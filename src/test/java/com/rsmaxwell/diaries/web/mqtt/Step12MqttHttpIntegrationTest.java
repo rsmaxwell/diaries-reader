@@ -73,7 +73,7 @@ class Step12MqttHttpIntegrationTest {
                 publishSmallMixedFixture(publisher);
 
                 try (ProjectionService projection = new ProjectionService(
-                        Duration.ofSeconds(2), Duration.ofSeconds(12));
+                        Duration.ofSeconds(12));
                         MqttProjectionClient reader = new MqttProjectionClient(
                                 mqttConfig(broker, "step12-reader"),
                                 new MqttCredentials("diaries-reader", READER_PASSWORD),
@@ -181,6 +181,7 @@ class Step12MqttHttpIntegrationTest {
                     assertThat(projection.snapshot().imageById(60)).isPresent();
                     assertThat(http(web, "/2026/09/06/50").statusCode()).isEqualTo(503);
 
+                    retain(publisher, "diaries/manifest", ManifestFixture.counts(1, 1, 1, 0, 1));
                     await().atMost(Duration.ofSeconds(12)).until(() -> projection.status().ready());
                     assertThat(projection.snapshot().generation()).isGreaterThan(generationBeforeReconnect);
                     assertThat(projection.snapshot().imageById(60)).isEmpty();
@@ -197,7 +198,7 @@ class Step12MqttHttpIntegrationTest {
     }
 
     @Test
-    void missingImagePermissionDegradesProjectionWhileActualWebIdentityRemainsRpcFreeAndReadOnly() throws Exception {
+    void missingImagePermissionPreventsReadinessWhileActualWebIdentityRemainsRpcFreeAndReadOnly() throws Exception {
         try (GenericContainer<?> broker = broker()) {
             broker.start();
             String uri = brokerUri(broker);
@@ -208,6 +209,7 @@ class Step12MqttHttpIntegrationTest {
                 retain(publisher, "diaries/fragments/35", fixture("step12/fragment-image-35.json"));
                 retain(publisher, "diaries/images/60", fixture("step12/image-60.json"));
 
+                retain(publisher, "diaries/manifest", ManifestFixture.counts(1, 1, 1, 0, 1));
                 CountDownLatch rpcReceived = new CountDownLatch(1);
                 MqttAsyncClient verifier = connected(uri, "publisher", PUBLISHER_PASSWORD,
                         new RecordingCallback((topic, message) -> rpcReceived.countDown()));
@@ -217,7 +219,7 @@ class Step12MqttHttpIntegrationTest {
                     // unauthorized retained/live data. Verify the real application behavior for
                     // that negative-control identity rather than assuming SUBACK implies access.
                     try (ProjectionService projection = new ProjectionService(
-                            Duration.ofMillis(300), Duration.ofSeconds(6));
+                            Duration.ofSeconds(6));
                             MqttProjectionClient reader = new MqttProjectionClient(
                                     mqttConfig(broker, "step12-no-image-reader"),
                                     new MqttCredentials("reader-no-image", READER_NO_IMAGE_PASSWORD),
@@ -225,16 +227,12 @@ class Step12MqttHttpIntegrationTest {
                             WebServer web = web(projection)) {
                         web.start();
                         reader.start();
-                        await().atMost(Duration.ofSeconds(8)).until(() -> projection.status().ready());
+                        await().atMost(Duration.ofSeconds(8)).until(() ->
+                                projection.snapshot().sourceConnectionState() == SourceConnectionState.FAILED);
                         assertThat(projection.status().subscriptionsAcknowledged()).isTrue();
-                        assertThat(projection.snapshot().fragmentsById()).containsKey(35L);
-                        assertThat(projection.snapshot().imageCount()).isZero();
-                        assertThat(projection.snapshot().relationshipDiagnostics().imagesReferencedButMissing())
-                                .isEqualTo(1);
-                        assertThat(http(web, "/health/ready").body())
-                                .contains("\"status\":\"UP\"", "\"images\":0");
-                        assertThat(http(web, "/2026/09/03/35").body()).contains(
-                                "data-media-state=\"MISSING_METADATA\"", "Image unavailable");
+                        assertThat(projection.status().ready()).isFalse();
+                        assertThat(projection.snapshot().fragmentsById()).isEmpty();
+                        assertThat(http(web, "/health/ready").statusCode()).isEqualTo(503);
                         // The projection subscriber is RPC-free; it must not emit a request merely
                         // because it connected or completed retained replay.
                         assertThat(rpcReceived.await(750, TimeUnit.MILLISECONDS)).isFalse();
@@ -270,7 +268,7 @@ class Step12MqttHttpIntegrationTest {
 
                 Instant started = Instant.now();
                 try (ProjectionService projection = new ProjectionService(
-                        Duration.ofMillis(1500), Duration.ofSeconds(30));
+                        Duration.ofSeconds(30));
                         MqttProjectionClient reader = new MqttProjectionClient(
                                 mqttConfig(broker, "step12-large-reader"),
                                 new MqttCredentials("diaries-reader", READER_PASSWORD),
@@ -348,6 +346,7 @@ class Step12MqttHttpIntegrationTest {
                     topic readwrite diaries-sync/#
 
                     user reader-no-image
+                    topic read diaries/manifest
                     topic deny diaries/rpc/#
                     topic read diaries/diaries/+
                     topic read diaries/pages/+
@@ -367,6 +366,7 @@ class Step12MqttHttpIntegrationTest {
         retain(publisher, "diaries/images/60", fixture("step12/image-60.json"));
         retain(publisher, "diaries/fragments/35", fixture("step12/fragment-image-35.json"));
         retain(publisher, "diaries/fragments/36", fixture("step12/fragment-image-36.json"));
+        retain(publisher, "diaries/manifest", ManifestFixture.counts(1, 1, 3, 1, 1));
     }
 
     private static void publishChangedReconnectFixture(MqttAsyncClient publisher) throws Exception {
@@ -421,6 +421,7 @@ class Step12MqttHttpIntegrationTest {
                             + ",\"rectangle\":{\"x\":10.0,\"y\":20.0,\"width\":100.0,\"height\":80.0}}");
         }
         flush(batch);
+        retain(publisher, "diaries/manifest", ManifestFixture.counts(PRODUCTION_DIARIES, PRODUCTION_PAGES, PRODUCTION_FRAGMENTS, PRODUCTION_MARQUEES, PRODUCTION_IMAGES));
     }
 
     private static String marqueeFragmentPayload(long id, long pageId, long marqueeId, int day) {

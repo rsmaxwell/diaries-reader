@@ -58,7 +58,9 @@ the `diaries-reader-pipeline` Jenkins job.
 
 ## Retained projection
 
-The subscriber uses QoS 1 and only these canonical lookup filters:
+The subscriber uses QoS 1 and subscribes first to the responder-owned retained
+`diaries/manifest`. After a valid manifest arrives it subscribes to these
+canonical lookup filters:
 
 ```text
 diaries/diaries/+
@@ -68,8 +70,6 @@ diaries/marquees/+
 diaries/images/+
 ```
 
-Canonical Image metadata decoding/subscription is present as of 0026 Step 4;
-Image snapshot storage and rendering remain later steps of that feature.
 Every SUBACK result must succeed before replay can become ready. Mosquitto's
 file ACL can acknowledge a filter while withholding unauthorized messages, so
 deployment must also verify retained Image delivery using the actual
@@ -82,8 +82,13 @@ arrival order. Unresolved objects remain diagnostic data but are not rendered.
 Fragments are ordered by numeric sequence and then ID.
 
 Startup and reconnect each create a new empty staging generation. Once every
-subscription is acknowledged and the configured quiet period passes, one
-immutable snapshot is swapped atomically. Public content stays unavailable
+subscription is acknowledged and the distinct received topic counts match all
+five counts in the latest valid manifest, one immutable snapshot is swapped
+atomically. A malformed canonical publication counts as received but is not
+accepted as an object. The replay timeout reports failure, never readiness.
+Manifest invalidation while ready stages subsequent changes until a valid
+replacement manifest matches; it does not require an MQTT reconnect.
+Counts are not proof of exact topic identity or payload consistency. Public content stays unavailable
 with HTTP 503 while replaying, disconnected or failed. This prevents entities
 deleted while the service was offline from surviving reconnection.
 

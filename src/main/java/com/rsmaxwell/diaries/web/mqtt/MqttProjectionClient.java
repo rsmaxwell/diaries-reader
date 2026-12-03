@@ -24,6 +24,7 @@ import org.slf4j.LoggerFactory;
 import com.rsmaxwell.diaries.web.config.AppConfig.MqttConfig;
 import com.rsmaxwell.diaries.web.config.MqttCredentials;
 import com.rsmaxwell.diaries.web.projection.ProjectionEvent;
+import com.rsmaxwell.diaries.web.projection.ProjectionManifest;
 import com.rsmaxwell.diaries.web.projection.ProjectionService;
 
 public final class MqttProjectionClient implements AutoCloseable, MqttCallback {
@@ -40,6 +41,9 @@ public final class MqttProjectionClient implements AutoCloseable, MqttCallback {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicBoolean acceptingMessages = new AtomicBoolean();
     private final Object messageLock = new Object();
+    private long subscriptionCycle;
+    private boolean canonicalSubscriptionScheduled;
+    private ProjectionManifest latestManifest;
     private final MqttAsyncClient client;
     private final MqttConnectionOptions connectionOptions;
 
@@ -110,43 +114,65 @@ public final class MqttProjectionClient implements AutoCloseable, MqttCallback {
             return;
         }
 
-        acceptingMessages.set(false);
+        long cycle;
+        synchronized (messageLock) {
+            acceptingMessages.set(false);
+            cycle = ++subscriptionCycle;
+            canonicalSubscriptionScheduled = false;
+            latestManifest = null;
+            projection.beginReplay(reconnect, config.topicPrefix()).join();
+            acceptingMessages.set(true);
+        }
         try {
-            projection.beginReplay(reconnect).join();
+            String filter = manifestTopic();
+            IMqttToken token = client.subscribe(new MqttSubscription(filter, SUBSCRIPTION_QOS));
+            token.waitForCompletion(config.connectTimeoutSeconds() * 1000L);
+            requireSuccessfulSubAck(List.of(filter), token.getReasonCodes());
+            log.info("Subscribed to retained manifest {}", filter);
+        } catch (Exception exception) {
+            subscriptionFailed(cycle, exception);
+        }
+    }
+
+    private String manifestTopic() {
+        return config.topicPrefix() + "/manifest";
+    }
+
+    // Runs on the lifecycle executor, after the manifest SUBACK. Never wait for
+    // retained data on the Paho callback thread.
+    private void subscribeCanonical(long cycle) {
+        synchronized (messageLock) {
+            if (closed.get() || !acceptingMessages.get() || cycle != subscriptionCycle) return;
+            if (latestManifest == null) {
+                canonicalSubscriptionScheduled = false;
+                return;
+            }
+        }
+        try {
             List<String> filters = topicParser.canonicalFilters();
             MqttSubscription[] subscriptions = filters.stream()
                     .map(filter -> new MqttSubscription(filter, SUBSCRIPTION_QOS))
                     .toArray(MqttSubscription[]::new);
-
-            // Retained messages may arrive before the SUBACK has been returned. Accept them
-            // into staging, but do not publish the generation until every SUBACK code has
-            // been checked below.
-            acceptingMessages.set(true);
             IMqttToken token = client.subscribe(subscriptions);
             token.waitForCompletion(config.connectTimeoutSeconds() * 1000L);
             requireSuccessfulSubAck(filters, token.getReasonCodes());
-
-            for (String filter : filters) {
-                log.info("Subscribed to canonical retained filter {}", filter);
-            }
-            projection.subscriptionsAcknowledged().join();
-        } catch (Exception exception) {
-            // A broker can grant some filters and reject another in the same SUBACK. Stop
-            // processing immediately before clearing staging so partial retained state can
-            // never leak into the active projection after the failed replay.
-            String detail = exception.getMessage();
-            String reason = detail == null || detail.isBlank()
-                    ? "MQTT subscription failed"
-                    : "MQTT subscription failed: " + detail;
-            java.util.concurrent.CompletableFuture<Void> failed;
             synchronized (messageLock) {
-                acceptingMessages.set(false);
-                // Queue failure after every in-flight callback, never before its upsert.
-                failed = projection.failed(reason, exception);
+                if (!acceptingMessages.get() || cycle != subscriptionCycle) return;
+                for (String filter : filters) log.info("Subscribed to canonical retained filter {}", filter);
+                projection.subscriptionsAcknowledged().join();
             }
-            failed.join();
-            log.error("Unable to subscribe to all canonical MQTT filters", exception);
+        } catch (Exception exception) {
+            subscriptionFailed(cycle, exception);
         }
+    }
+
+    private void subscriptionFailed(long cycle, Exception exception) {
+        synchronized (messageLock) {
+            if (cycle != subscriptionCycle || !acceptingMessages.get()) return;
+            acceptingMessages.set(false);
+            projection.failed("MQTT subscription failed: " + exception.getMessage(), exception).join();
+        }
+        log.error("Unable to subscribe to required MQTT filters", exception);
     }
 
     static void requireSuccessfulSubAck(List<String> filters, int[] reasonCodes) {
@@ -175,27 +201,40 @@ public final class MqttProjectionClient implements AutoCloseable, MqttCallback {
                 log.debug("Ignoring MQTT message outside an active subscription cycle on topic {}", topic);
                 return;
             }
+            if (manifestTopic().equals(topic)) {
+                try {
+                    latestManifest = ProjectionManifest.decode(message.getPayload());
+                } catch (Exception exception) {
+                    latestManifest = null;
+                    log.warn("Rejected retained manifest: {}", exception.getMessage());
+                }
+                projection.acceptManifest(latestManifest);
+                if (latestManifest != null && !canonicalSubscriptionScheduled && !closed.get()) {
+                    canonicalSubscriptionScheduled = true;
+                    long cycle = subscriptionCycle;
+                    lifecycle.execute(() -> subscribeCanonical(cycle));
+                }
+                return;
+            }
             try {
                 ProjectionEvent event = decoder.decode(topic, message.getPayload());
-                projection.accept(event);
+                projection.accept(topic, event);
             } catch (Exception exception) {
-                recordRejectedMessage(topic);
+                recordRejectedMessage(topic, message.getPayload().length == 0);
                 log.warn("Rejected retained message on topic {}: {}", topic, exception.getMessage());
             }
         }
     }
 
-    private void recordRejectedMessage(String topic) {
+    private void recordRejectedMessage(String topic, boolean tombstone) {
+        Long imageId = null;
         try {
             ParsedTopic parsed = topicParser.parse(topic);
-            if (parsed.type() == EntityType.IMAGE) {
-                projection.recordInvalidImage(parsed.id());
-                return;
-            }
+            if (parsed.type() == EntityType.IMAGE) imageId = parsed.id();
         } catch (RuntimeException ignored) {
-            // The topic itself is malformed; it has no canonical Image identity to retain.
+            // Malformed ID: count the exact topic, without inventing an object identity.
         }
-        projection.recordInvalidMessage();
+        projection.recordInvalidPublication(topic, tombstone, imageId);
     }
 
     @Override
@@ -205,6 +244,7 @@ public final class MqttProjectionClient implements AutoCloseable, MqttCallback {
                 : "MQTT disconnected (reason code " + disconnectResponse.getReturnCode() + ")";
         synchronized (messageLock) {
             acceptingMessages.set(false);
+            subscriptionCycle++;
             projection.disconnected(reason);
         }
         log.warn("{}", reason);

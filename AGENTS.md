@@ -4,7 +4,8 @@
 must not replace `diaries-editor`, which remains the interactive editor.
 
 - Consume only the responder's canonical retained Diary, Page, Fragment,
-  Marquee and Image lookup topics.
+  Marquee and Image lookup topics and the responder-owned retained manifest
+  (`diaries/manifest`, approved in 0064).
 - Do not add MQTT publishing, MQTT RPC, PostgreSQL/JPA, filesystem mutation,
   authentication editing flows, or content-changing HTTP routes without an
   explicit approved architecture change.

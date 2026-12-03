@@ -526,6 +526,7 @@ class ProjectionServiceTest {
             service.accept(new ProjectionEvent.UpsertPage(page())).join();
             service.accept(new ProjectionEvent.UpsertFragment(referenced)).join();
             service.recordInvalidImage(60).join();
+            service.acceptManifest(ManifestTestData.counts(1, 1, 1, 0, 1)).join();
             service.subscriptionsAcknowledged().join();
             await().atMost(WAIT).until(() -> service.status().ready());
 
@@ -633,6 +634,7 @@ class ProjectionServiceTest {
             service.accept(new ProjectionEvent.UpsertMarquee(illegalForImage87)).join();
             service.accept(new ProjectionEvent.UpsertMarquee(marqueeForLegacy89)).join();
             service.recordInvalidImage(405).join();
+            service.acceptManifest(ManifestTestData.counts(1, 2, 11, 3, 2)).join();
             service.subscriptionsAcknowledged().join();
             await().atMost(WAIT).until(() -> service.status().ready());
 
@@ -713,13 +715,15 @@ class ProjectionServiceTest {
     }
 
     @Test
-    void replayReadinessRequiresAcknowledgementAndQuietnessAndEmptyReplayIsValid() {
+    void replayReadinessRequiresAcknowledgementAndManifestAndEmptyReplayIsValid() {
         try (ProjectionService service = service()) {
             service.beginReplay(false).join();
             assertThat(service.status().ready()).isFalse();
             Thread.sleep(60);
             assertThat(service.status().ready()).isFalse();
 
+            service.acceptManifest(ManifestTestData.counts(0, 0, 0, 0, 0)).join();
+            assertThat(service.status().ready()).isFalse();
             service.subscriptionsAcknowledged().join();
             await().atMost(WAIT).until(() -> service.status().ready());
             assertThat(service.snapshot().diariesById()).isEmpty();
@@ -743,6 +747,7 @@ class ProjectionServiceTest {
             assertThat(service.snapshot().sourceConnectionState()).isEqualTo(SourceConnectionState.REPLAYING);
             assertThat(service.snapshot().imageById(60)).isPresent();
             service.accept(new ProjectionEvent.UpsertDiary(diary())).join();
+            service.acceptManifest(ManifestTestData.counts(1, 0, 0, 0, 0)).join();
             service.subscriptionsAcknowledged().join();
             await().atMost(WAIT).until(() -> service.status().ready());
 
@@ -780,7 +785,7 @@ class ProjectionServiceTest {
     }
 
     private static ProjectionService service() {
-        return new ProjectionService(Duration.ofMillis(20), Duration.ofSeconds(2));
+        return new ProjectionService(Duration.ofSeconds(2));
     }
 
     private static FragmentItem datedFragment(
@@ -801,6 +806,7 @@ class ProjectionServiceTest {
 
     private static void startReplay(ProjectionService service, List<ProjectionEvent> events) {
         service.beginReplay(false).join();
+        service.acceptManifest(ManifestTestData.fromEvents(events)).join();
         events.forEach(event -> service.accept(event).join());
         service.subscriptionsAcknowledged().join();
         await().atMost(WAIT).until(() -> service.status().ready());

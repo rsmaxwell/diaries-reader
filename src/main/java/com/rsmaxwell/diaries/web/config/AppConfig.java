@@ -59,15 +59,9 @@ public record AppConfig(
         }
     }
 
-    public record ProjectionConfig(long initialReplayQuietPeriodMillis, int initialReplayTimeoutSeconds) {
+    public record ProjectionConfig(int initialReplayTimeoutSeconds) {
         public ProjectionConfig {
-            if (initialReplayQuietPeriodMillis <= 0) {
-                throw new IllegalArgumentException("projection.initialReplayQuietPeriodMillis must be positive");
-            }
             positive(initialReplayTimeoutSeconds, "projection.initialReplayTimeoutSeconds");
-            if (initialReplayTimeoutSeconds * 1000L <= initialReplayQuietPeriodMillis) {
-                throw new IllegalArgumentException("projection replay timeout must exceed quiet period");
-            }
         }
     }
 

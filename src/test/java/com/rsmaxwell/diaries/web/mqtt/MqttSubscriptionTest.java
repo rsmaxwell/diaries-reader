@@ -71,6 +71,12 @@ class MqttSubscriptionTest {
                     output.flush();
                     assertThat(input.read()).isEqualTo(0x82); // SUBSCRIBE
                     byte[] subscribe = packetBody(input);
+                    assertThat(new String(subscribe, StandardCharsets.UTF_8)).contains("diaries/manifest");
+                    output.write(new byte[] {(byte) 0x90, 4, subscribe[0], subscribe[1], 0, 1});
+                    retained(output, "diaries/manifest", ManifestFixture.counts(1, 0, 0, 0, 0).getBytes(StandardCharsets.UTF_8));
+                    output.flush();
+                    assertThat(input.read()).isEqualTo(0x82);
+                    subscribe = packetBody(input);
                     String payload = new String(subscribe, StandardCharsets.UTF_8);
                     for (String filter : FILTERS) assertThat(payload).contains(filter);
                     retainedDiary(output);
@@ -81,7 +87,7 @@ class MqttSubscriptionTest {
                 }
                 return null;
             });
-            try (var projection = new ProjectionService(Duration.ofMillis(50), Duration.ofSeconds(3));
+            try (var projection = new ProjectionService(Duration.ofSeconds(3));
                     var reader = new MqttProjectionClient(
                             new MqttConfig(listener.getInetAddress().getHostAddress(), listener.getLocalPort(),
                                     "suback-test", "diaries", 10, 2, 1, true),
@@ -124,11 +130,15 @@ class MqttSubscriptionTest {
     }
 
     private static void retainedDiary(OutputStream output) throws Exception {
+        retained(output, "diaries/diaries/11", diary());
+    }
+
+    private static void retained(OutputStream output, String topic, byte[] payload) throws Exception {
         var bytes = new ByteArrayOutputStream();
         var data = new DataOutputStream(bytes);
-        data.writeUTF("diaries/diaries/11");
+        data.writeUTF(topic);
         data.writeByte(0); // MQTT-5 property length, QoS 0 has no packet identifier
-        data.write(diary());
+        data.write(payload);
         output.write(0x31); // retained QoS-0 PUBLISH before SUBACK
         int size = bytes.size();
         do {

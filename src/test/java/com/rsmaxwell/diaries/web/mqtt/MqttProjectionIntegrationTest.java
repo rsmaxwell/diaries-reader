@@ -70,8 +70,9 @@ class MqttProjectionIntegrationTest {
             retain(publisher, "diaries/fragments/33", fixture("fragment.json"));
             retain(publisher, "diaries/marquees/44", fixture("marquee.json"));
 
+            retain(publisher, "diaries/manifest", ManifestFixture.counts(1, 1, 1, 1, 0));
             try (ProjectionService projection = new ProjectionService(
-                    Duration.ofMillis(200), Duration.ofSeconds(5));
+                    Duration.ofSeconds(5));
                     MqttProjectionClient subscriber = new MqttProjectionClient(
                             mqttConfig(MOSQUITTO.getHost(), MOSQUITTO.getMappedPort(1883)),
                             new MqttCredentials("reader", READER_PASSWORD),
@@ -106,6 +107,12 @@ class MqttProjectionIntegrationTest {
                 close(publisher);
                 MOSQUITTO.execInContainer(
                         "sh", "-c", "mosquitto -c /tmp/mosquitto.conf >/tmp/restarted.log 2>&1 &");
+                MqttAsyncClient restartedPublisher = connected(uri, "publisher", PUBLISHER_PASSWORD);
+                try {
+                    retain(restartedPublisher, "diaries/manifest", ManifestFixture.counts(0, 0, 0, 0, 0));
+                } finally {
+                    close(restartedPublisher);
+                }
                 await().atMost(Duration.ofSeconds(15)).until(() -> projection.status().ready());
                 assertThat(projection.snapshot().diariesById()).isEmpty();
                 assertThat(projection.snapshot().fragmentsById()).isEmpty();
@@ -143,7 +150,8 @@ class MqttProjectionIntegrationTest {
             for(int count:new int[]{0,1,3}) {
                 for(int id=1;id<=count;id++)retain(publisher,"diaries/images/"+id,
                     catalogueImage(id));
-                try(ProjectionService projection=new ProjectionService(Duration.ofMillis(200),Duration.ofSeconds(5));
+                retain(publisher,"diaries/manifest",ManifestFixture.counts(1,1,1,1,count));
+                try(ProjectionService projection=new ProjectionService(Duration.ofSeconds(5));
                         MqttProjectionClient reader=new MqttProjectionClient(mqttConfig(MOSQUITTO.getHost(),MOSQUITTO.getMappedPort(1883)),new MqttCredentials("reader",READER_PASSWORD),projection);
                         WebServer web=new WebServer(TestData.config(""),projection,new BuildInfo("diaries-reader","phase9","test","test","test","test","test"))) {
                     web.start();reader.start();

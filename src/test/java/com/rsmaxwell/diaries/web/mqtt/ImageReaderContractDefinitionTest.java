@@ -55,9 +55,10 @@ class ImageReaderContractDefinitionTest {
                 50, 0, 1829, 6, 26, BigDecimal.ONE, "valid",
                 22L, FragmentType.IMAGE, null, null);
 
-        try (ProjectionService service = new ProjectionService(Duration.ofMillis(20), Duration.ofSeconds(2))) {
+        try (ProjectionService service = new ProjectionService(Duration.ofSeconds(2))) {
             service.beginReplay(false).join();
             service.accept(new ProjectionEvent.UpsertFragment(valid)).join();
+            service.acceptManifest(com.rsmaxwell.diaries.web.projection.ManifestTestData.counts(0, 0, 1, 0, 0)).join();
             service.subscriptionsAcknowledged().join();
             await().atMost(WAIT).until(() -> service.status().ready());
 
@@ -86,9 +87,10 @@ class ImageReaderContractDefinitionTest {
                 60, 0, "maps/image.png", "image/png", "image.png",
                 1600, 900, "ab".repeat(32), "valid", "valid image");
 
-        try (ProjectionService service = new ProjectionService(Duration.ofMillis(20), Duration.ofSeconds(2))) {
+        try (ProjectionService service = new ProjectionService(Duration.ofSeconds(2))) {
             service.beginReplay(false).join();
             service.accept(new ProjectionEvent.UpsertImage(valid)).join();
+            service.acceptManifest(com.rsmaxwell.diaries.web.projection.ManifestTestData.counts(0, 0, 0, 0, 1)).join();
             service.subscriptionsAcknowledged().join();
             await().atMost(WAIT).until(() -> service.status().ready());
 

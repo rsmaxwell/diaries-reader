@@ -157,6 +157,28 @@ class ConfigLoaderTest {
         }
     }
 
+    @Test
+    void replayTimeoutMustBePositive() {
+        assertThatThrownBy(() -> new AppConfig.ProjectionConfig(0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AppConfig.ProjectionConfig(-1))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(new AppConfig.ProjectionConfig(1).initialReplayTimeoutSeconds()).isEqualTo(1);
+    }
+
+    @Test
+    void rejectsRemovedQuietPeriodProperty() throws Exception {
+        String json = Files.readString(example).replace("\"projection\": {",
+                "\"projection\": {\n    \"initialReplayQuietPeriodMillis\": 1500,");
+        Path legacy = writeTempConfiguration("diaries-reader-obsolete-quiet-period", json);
+        try {
+            assertThatThrownBy(() -> new ConfigLoader().load(legacy, credentials))
+                    .isInstanceOf(com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException.class);
+        } finally {
+            Files.deleteIfExists(legacy);
+        }
+    }
+
     private static Path writeTempConfiguration(String prefix, String json) throws Exception {
         Path path = Files.createTempFile(prefix, ".json");
         Files.writeString(path, json);

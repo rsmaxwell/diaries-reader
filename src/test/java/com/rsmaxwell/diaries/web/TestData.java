@@ -153,7 +153,7 @@ public final class TestData {
     }
 
     public static ProjectionService readyProjection() {
-        ProjectionService service = new ProjectionService(Duration.ofMillis(20), Duration.ofSeconds(2));
+        ProjectionService service = new ProjectionService(Duration.ofSeconds(2));
         service.beginReplay(false).join();
         service.accept(new ProjectionEvent.UpsertDiary(
                 new DiaryItem(10, 1, "Earlier diary", new BigDecimal("1.0")))).join();
@@ -177,6 +177,7 @@ public final class TestData {
         service.accept(new ProjectionEvent.UpsertMarquee(marquee())).join();
         service.accept(new ProjectionEvent.UpsertMarquee(
                 new MarqueeItem(45, 1, 23, 34, new RectangleItem(15, 25, 125, 80)))).join();
+        service.acceptManifest(com.rsmaxwell.diaries.web.projection.ManifestTestData.counts(3, 3, 3, 3, 0)).join();
         service.subscriptionsAcknowledged().join();
         org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(2))
                 .until(() -> service.status().ready());
@@ -187,7 +188,7 @@ public final class TestData {
         return new AppConfig(
                 new AppConfig.HttpConfig("127.0.0.1", 0, basePath, "https://reader.example.test"),
                 new AppConfig.MqttConfig("broker", 1883, "diaries-reader", "diaries", 30, 2, 1, true),
-                new AppConfig.ProjectionConfig(20, 2),
+                new AppConfig.ProjectionConfig(2),
                 new AppConfig.ContentConfig(
                         "http://diaries-responder:8080",
                         "https://content.example.test",

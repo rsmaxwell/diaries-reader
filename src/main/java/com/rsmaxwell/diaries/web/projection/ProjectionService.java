@@ -17,7 +17,6 @@ import org.slf4j.LoggerFactory;
 public final class ProjectionService implements AutoCloseable {
     private static final Logger log = LoggerFactory.getLogger(ProjectionService.class);
 
-    private final long quietPeriodMillis;
     private final long replayTimeoutMillis;
     private final ExecutorService updater;
     private final ScheduledExecutorService timer;
@@ -29,16 +28,14 @@ public final class ProjectionService implements AutoCloseable {
     private long generation;
     private long replayEpoch;
     private boolean subscriptionsAcknowledged;
-    private ScheduledFuture<?> quietFuture;
+    private ProjectionManifest manifest;
+    private RetainedTopicMembership membership;
+    private String topicPrefix = "diaries";
     private ScheduledFuture<?> timeoutFuture;
-    private boolean closed;
+    private volatile boolean closed;
 
-    public ProjectionService(Duration quietPeriod, Duration replayTimeout) {
-        this.quietPeriodMillis = positiveMillis(quietPeriod, "quiet period");
+    public ProjectionService(Duration replayTimeout) {
         this.replayTimeoutMillis = positiveMillis(replayTimeout, "replay timeout");
-        if (replayTimeoutMillis <= quietPeriodMillis) {
-            throw new IllegalArgumentException("replay timeout must exceed quiet period");
-        }
         this.updater = Executors.newSingleThreadExecutor(runnable -> {
             Thread thread = new Thread(runnable, "diaries-reader-projection");
             thread.setDaemon(true);
@@ -69,10 +66,18 @@ public final class ProjectionService implements AutoCloseable {
     }
 
     public CompletableFuture<Void> beginReplay(boolean reconnect) {
+        return beginReplay(reconnect, "diaries");
+    }
+
+    public CompletableFuture<Void> beginReplay(boolean reconnect, String prefix) {
+        Objects.requireNonNull(prefix, "prefix");
         return submit(() -> {
             ensureOpen();
             replayEpoch++;
             staging = new MutableProjectionState();
+            topicPrefix = prefix;
+            membership = new RetainedTopicMembership(prefix);
+            manifest = null;
             subscriptionsAcknowledged = false;
             cancelReplayTimers();
             Instant now = Instant.now();
@@ -115,67 +120,114 @@ public final class ProjectionService implements AutoCloseable {
                     previous.lastAcceptedUpdateAt(),
                     previous.invalidMessageCount(),
                     previous.tombstoneCount()));
-            scheduleQuietCompletion(replayEpoch);
+            evaluateReadiness();
         });
     }
 
-    public CompletableFuture<Void> accept(ProjectionEvent event) {
-        Objects.requireNonNull(event, "event");
+    /** Manifest and data events share the same ordered projection executor. */
+    public CompletableFuture<Void> acceptManifest(ProjectionManifest next) {
         return submit(() -> {
             ensureOpen();
-            ProjectionStatus previous = status.get();
-            long tombstones = previous.tombstoneCount()
-                    + (event instanceof ProjectionEvent.Tombstone ? 1 : 0);
-            Instant acceptedAt = Instant.now();
-
-            if (staging != null) {
-                staging.apply(event);
-                status.set(copyStatus(previous, acceptedAt, previous.invalidMessageCount(), tombstones));
-                if (subscriptionsAcknowledged) {
-                    scheduleQuietCompletion(replayEpoch);
-                }
-                return;
+            if (staging == null && !status.get().ready()) return;
+            manifest = next;
+            if (next == null && staging == null && status.get().ready()) {
+                staging = new MutableProjectionState();
+                staging.diaries.putAll(active.diaries);
+                staging.pages.putAll(active.pages);
+                staging.fragments.putAll(active.fragments);
+                staging.marquees.putAll(active.marquees);
+                staging.images.putAll(active.images);
+                staging.invalidImageIds.addAll(active.invalidImageIds);
+                replayEpoch++;
+                ProjectionStatus previous = status.get();
+                status.set(new ProjectionStatus(true, subscriptionsAcknowledged, false,
+                        "manifest invalidated", replayEpoch, Instant.now(), previous.lastAcceptedUpdateAt(),
+                        previous.invalidMessageCount(), previous.tombstoneCount()));
+                snapshot.set(ProjectionSnapshot.build(generation, active, SourceConnectionState.REPLAYING));
+                long epoch = replayEpoch;
+                timeoutFuture = timer.schedule(() -> updater.execute(() -> replayTimedOut(epoch)),
+                        replayTimeoutMillis, TimeUnit.MILLISECONDS);
             }
-
-            boolean changed = active.apply(event);
-            status.set(copyStatus(previous, acceptedAt, previous.invalidMessageCount(), tombstones));
-            if (changed) {
-                generation++;
-                snapshot.set(ProjectionSnapshot.build(generation, active, SourceConnectionState.READY));
-            }
+            evaluateReadiness();
         });
+    }
+
+    /** For synthetic callers that have a decoded object rather than a raw MQTT topic. */
+    public CompletableFuture<Void> accept(ProjectionEvent event) {
+        Objects.requireNonNull(event, "event");
+        return submit(() -> applyPublication(topicForEvent(event), event));
+    }
+
+    /** For MQTT callers: retain the exact topic, including noncanonical ID spelling. */
+    public CompletableFuture<Void> accept(String topic, ProjectionEvent event) {
+        Objects.requireNonNull(topic, "topic");
+        Objects.requireNonNull(event, "event");
+        return submit(() -> applyPublication(topic, event));
+    }
+
+    private String topicForEvent(ProjectionEvent event) {
+        String suffix = switch (event) {
+            case ProjectionEvent.UpsertDiary e -> "diaries/" + e.value().id();
+            case ProjectionEvent.UpsertPage e -> "pages/" + e.value().id();
+            case ProjectionEvent.UpsertFragment e -> "fragments/" + e.value().id();
+            case ProjectionEvent.UpsertMarquee e -> "marquees/" + e.value().id();
+            case ProjectionEvent.UpsertImage e -> "images/" + e.value().id();
+            case ProjectionEvent.Tombstone e -> e.type().topicSegment() + "/" + e.id();
+        };
+        return topicPrefix + "/" + suffix;
+    }
+
+    private void applyPublication(String topic, ProjectionEvent event) {
+        ensureOpen();
+        if (staging == null && !status.get().ready()) return;
+        ProjectionStatus previous = status.get();
+        boolean tombstone = event instanceof ProjectionEvent.Tombstone;
+        long tombstones = previous.tombstoneCount() + (tombstone ? 1 : 0);
+        Instant acceptedAt = Instant.now();
+        membership.record(topic, tombstone);
+        if (staging != null) {
+            staging.apply(event);
+            status.set(copyStatus(previous, acceptedAt, previous.invalidMessageCount(), tombstones));
+            evaluateReadiness();
+            return;
+        }
+        boolean changed = active.apply(event);
+        status.set(copyStatus(previous, acceptedAt, previous.invalidMessageCount(), tombstones));
+        if (changed) {
+            generation++;
+            snapshot.set(ProjectionSnapshot.build(generation, active, SourceConnectionState.READY));
+        }
     }
 
     public CompletableFuture<Void> recordInvalidMessage() {
-        return submit(() -> {
-            ProjectionStatus previous = status.get();
-            status.set(copyStatus(
-                    previous,
-                    previous.lastAcceptedUpdateAt(),
-                    previous.invalidMessageCount() + 1,
-                    previous.tombstoneCount()));
-        });
+        return recordInvalidPublication(null, false, null);
     }
 
     public CompletableFuture<Void> recordInvalidImage(long imageId) {
-        if (imageId <= 0) {
-            throw new IllegalArgumentException("imageId must be positive");
+        if (imageId <= 0) throw new IllegalArgumentException("imageId must be positive");
+        return submit(() -> applyInvalidPublication(topicPrefix + "/images/" + imageId, false, imageId));
+    }
+
+    /** Count even rejected payloads and malformed IDs, atomically with rejection diagnostics. */
+    public CompletableFuture<Void> recordInvalidPublication(String topic, boolean tombstone, Long imageId) {
+        return submit(() -> applyInvalidPublication(topic, tombstone, imageId));
+    }
+
+    private void applyInvalidPublication(String topic, boolean tombstone, Long imageId) {
+        ensureOpen();
+        if (staging == null && !status.get().ready()) return;
+        ProjectionStatus previous = status.get();
+        if (topic != null) membership.record(topic, tombstone);
+        boolean changed = imageId != null && (staging != null
+                ? staging.markInvalidImage(imageId) : active.markInvalidImage(imageId));
+        status.set(copyStatus(previous, previous.lastAcceptedUpdateAt(),
+                previous.invalidMessageCount() + 1, previous.tombstoneCount()));
+        if (staging != null) {
+            evaluateReadiness();
+        } else if (changed) {
+            generation++;
+            snapshot.set(ProjectionSnapshot.build(generation, active, SourceConnectionState.READY));
         }
-        return submit(() -> {
-            ProjectionStatus previous = status.get();
-            boolean changed = staging != null
-                    ? staging.markInvalidImage(imageId)
-                    : active.markInvalidImage(imageId);
-            status.set(copyStatus(
-                    previous,
-                    previous.lastAcceptedUpdateAt(),
-                    previous.invalidMessageCount() + 1,
-                    previous.tombstoneCount()));
-            if (staging == null && changed) {
-                generation++;
-                snapshot.set(ProjectionSnapshot.build(generation, active, SourceConnectionState.READY));
-            }
-        });
     }
 
     public CompletableFuture<Void> disconnected(String reason) {
@@ -235,18 +287,27 @@ public final class ProjectionService implements AutoCloseable {
                 tombstones);
     }
 
-    private void scheduleQuietCompletion(long epoch) {
-        if (quietFuture != null) {
-            quietFuture.cancel(false);
+    private void evaluateReadiness() {
+        if (closed || staging == null) return;
+        if (subscriptionsAcknowledged && manifest != null && manifest.matches(membership.counts())) {
+            completeReplay(replayEpoch);
+            return;
         }
-        quietFuture = timer.schedule(
-                () -> updater.execute(() -> completeReplay(epoch)),
-                quietPeriodMillis,
-                TimeUnit.MILLISECONDS);
+        ProjectionStatus previous = status.get();
+        String reason = replayProgress();
+        status.set(new ProjectionStatus(previous.mqttConnected(), subscriptionsAcknowledged,
+                false, reason, previous.replayEpoch(), previous.replayStartedAt(),
+                previous.lastAcceptedUpdateAt(), previous.invalidMessageCount(), previous.tombstoneCount()));
+    }
+
+    private String replayProgress() {
+        return "retained replay: expected=" + (manifest == null ? "manifest unavailable" : manifest.counts())
+                + ", received=" + membership.counts();
     }
 
     private void completeReplay(long epoch) {
-        if (closed || staging == null || epoch != replayEpoch || !subscriptionsAcknowledged) {
+        if (closed || staging == null || epoch != replayEpoch || !subscriptionsAcknowledged
+                || manifest == null || !manifest.matches(membership.counts())) {
             return;
         }
         active = staging;
@@ -282,30 +343,24 @@ public final class ProjectionService implements AutoCloseable {
         if (closed || staging == null || epoch != replayEpoch) {
             return;
         }
+        String reason = "retained replay timed out: " + replayProgress();
         staging = null;
-        if (quietFuture != null) {
-            quietFuture.cancel(false);
-            quietFuture = null;
-        }
+        snapshot.set(ProjectionSnapshot.build(generation, active, SourceConnectionState.FAILED));
         ProjectionStatus previous = status.get();
         status.set(new ProjectionStatus(
                 previous.mqttConnected(),
                 previous.subscriptionsAcknowledged(),
                 false,
-                "retained replay timed out",
+                reason,
                 previous.replayEpoch(),
                 previous.replayStartedAt(),
                 previous.lastAcceptedUpdateAt(),
                 previous.invalidMessageCount(),
                 previous.tombstoneCount()));
-        log.warn("Retained replay generation {} timed out", epoch);
+        log.warn("Retained replay generation {} timed out: {}", epoch, reason);
     }
 
     private void cancelReplayTimers() {
-        if (quietFuture != null) {
-            quietFuture.cancel(false);
-            quietFuture = null;
-        }
         if (timeoutFuture != null) {
             timeoutFuture.cancel(false);
             timeoutFuture = null;

@@ -38,7 +38,6 @@ public final class DiariesWeb {
         CountDownLatch stopped = new CountDownLatch(1);
 
         try (ProjectionService projection = new ProjectionService(
-                Duration.ofMillis(projectionConfig.initialReplayQuietPeriodMillis()),
                 Duration.ofSeconds(projectionConfig.initialReplayTimeoutSeconds()));
                 WebServer webServer = new WebServer(config, projection, BuildInfo.load());
                 MqttProjectionClient mqtt = new MqttProjectionClient(
