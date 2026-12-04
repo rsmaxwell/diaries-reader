@@ -109,13 +109,19 @@ document.documentElement.classList.add('js');
       try { window.sessionStorage.setItem(displayModeKey, String(value)); }
       catch (_) { /* Reader still works when storage is unavailable. */ }
     };
-    let showAllMarquees = readDisplayMode();
-    viewer.classList.toggle('is-show-all', showAllMarquees);
-    displayButton.textContent = showAllMarquees ? 'Show current' : 'Show all';
-    displayButton.setAttribute('aria-label', showAllMarquees
-      ? 'Show only the current source region'
-      : 'Show all source regions on this page');
-    displayButton.setAttribute('aria-pressed', String(showAllMarquees));
+    let preferredShowAllMarquees = readDisplayMode();
+    const effectiveShowAllMarquees = (data) => !data.hasMarquee || preferredShowAllMarquees;
+    const renderDisplayMode = (data) => {
+      const showAll = effectiveShowAllMarquees(data);
+      viewer.classList.toggle('is-show-all', showAll);
+      displayButton.textContent = showAll ? 'Show current' : 'Show all';
+      displayButton.setAttribute('aria-label', showAll
+        ? 'Show only the current source region'
+        : 'Show all source regions on this page');
+      displayButton.setAttribute('aria-pressed', String(showAll));
+      displayButton.disabled = !data.hasMarquee ||
+        !pageMarquees.some(region => region.dataset.pageId === data.pageId);
+    };
     let sourceImageState = 'idle';
     let selectionViewerMessage = '';
     let sourceRequestId = 0;
@@ -278,10 +284,10 @@ document.documentElement.classList.add('js');
     const renderMarqueeTargets = (selectedData) => {
       marqueeTargets.replaceChildren();
       maskOthers.replaceChildren();
-      if (!showAllMarquees) return;
+      if (!effectiveShowAllMarquees(selectedData)) return;
       pageMarquees.forEach(region => {
         if (region.dataset.pageId !== selectedData.pageId ||
-            region.dataset.pageMarquee === selectedData.id) return;
+            (selectedData.hasMarquee && region.dataset.pageMarquee === selectedData.id)) return;
         const x = region.dataset.marqueeX;
         const y = region.dataset.marqueeY;
         const width = region.dataset.marqueeWidth;
@@ -347,7 +353,7 @@ document.documentElement.classList.add('js');
       marquee.classList.toggle('is-unavailable', !data.hasMarquee);
       viewer.classList.toggle('has-selection', data.hasMarquee);
       fitSelectionButton.disabled = !data.hasMarquee;
-      displayButton.disabled = !pageMarquees.some(region => region.dataset.pageId === data.pageId);
+      renderDisplayMode(data);
     };
 
     const selectFragment = (index, addHistory) => {
@@ -433,18 +439,15 @@ document.documentElement.classList.add('js');
         if (action === 'fit-page') fitPage();
         if (action === 'fit-selection') fitSelection(metadata(fragments[selectedIndex]));
         if (action === 'toggle-display') {
-          showAllMarquees = !showAllMarquees;
-          saveDisplayMode(showAllMarquees);
-          viewer.classList.toggle('is-show-all', showAllMarquees);
-          button.textContent = showAllMarquees ? 'Show current' : 'Show all';
-          button.setAttribute('aria-label', showAllMarquees
-            ? 'Show only the current source region'
-            : 'Show all source regions on this page');
-          button.setAttribute('aria-pressed', String(showAllMarquees));
-          renderMarqueeTargets(metadata(fragments[selectedIndex]));
+          const data = metadata(fragments[selectedIndex]);
+          if (button.disabled || !data.hasMarquee) return;
+          preferredShowAllMarquees = !preferredShowAllMarquees;
+          saveDisplayMode(preferredShowAllMarquees);
+          renderDisplayMode(data);
+          renderMarqueeTargets(data);
           // Every region on the physical page must be inside the viewport in
           // Show all mode; retain the selected focus outline in both modes.
-          if (showAllMarquees) fitPage();
+          if (effectiveShowAllMarquees(data)) fitPage();
         }
         surface.focus();
       });

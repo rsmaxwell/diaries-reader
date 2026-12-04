@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Reader marquee visibility regression</title>
+<body>
+<h1>Reader marquee visibility regression</h1>
+<pre id="result">RUNNING</pre>
+<div data-month-reader>
+  <div data-viewer class="is-focus-mode">
+    <button data-viewer-expand>Expand image</button>
+    <button data-viewer-action="fit-selection">Fit selection</button>
+    <button data-viewer-action="toggle-display">Show all</button>
+    <span data-page-name></span><span data-diary-name></span>
+    <div data-viewer-surface tabindex="0">
+      <svg data-viewer-svg width="400" height="400">
+        <text data-svg-page-name></text><image data-viewer-image></image>
+        <defs><mask id="mask"><rect data-viewer-mask-base></rect><rect data-viewer-mask-selection></rect><g data-viewer-mask-others></g></mask></defs>
+        <rect data-viewer-dimming></rect><g data-viewer-marquee-targets></g><rect data-viewer-marquee></rect>
+      </svg>
+      <p data-viewer-message></p>
+    </div>
+    <span data-previous-slot></span><span data-next-slot></span>
+  </div>
+  <div class="month-transcript" data-calendar-month-view="true"></div>
+  <div id="catalogue" hidden></div>
+</div>
+<script>
+const key = 'diaries-reader-show-all-marquees';
+const oldPreference = sessionStorage.getItem(key);
+sessionStorage.removeItem(key);
+const transcript = document.querySelector('.month-transcript');
+const catalogue = document.querySelector('#catalogue');
+for (const [id, pageId, hasMarquee, type] of [['1','a',false,'IMAGE'],['2','a',true,'MARQUEE'],['3','a',true,'MARQUEE'],['4','b',false,'MARQUEE'],['5','b',true,'MARQUEE'],['6','c',false,'IMAGE']]) {
+  const fragment = document.createElement('article');
+  Object.assign(fragment.dataset, {readerFragment:id,pageId,pageName:pageId,diaryName:'Fixture',imageUrl:'',pageWidth:'400',pageHeight:'400',hasMarquee:String(hasMarquee),fragmentType:type,marqueeX:'10',marqueeY:String(Number(id)*40),marqueeWidth:'100',marqueeHeight:'30',fragmentUrl:`/2026/09/01/${id}`,previousUrl:'',nextUrl:''});
+  fragment.innerHTML = `<button data-fragment-selector="${id}">Fragment ${id}</button>`;
+  transcript.append(fragment);
+  if (hasMarquee) {
+    const region = document.createElement('span');
+    Object.assign(region.dataset, {pageMarquee:id,pageId,marqueeX:'10',marqueeY:String(Number(id)*40),marqueeWidth:'100',marqueeHeight:'30',fragmentUrl:`/2026/09/01/${id}`});
+    catalogue.append(region);
+  }
+}
+</script>
+<script src="../../main/resources/static/js/diaries.js"></script>
+<script>
+const result = document.querySelector('#result');
+const toggle = document.querySelector('[data-viewer-action="toggle-display"]');
+const viewer = document.querySelector('[data-viewer]');
+const targets = () => [...document.querySelectorAll('.marquee-target')];
+const select = id => document.querySelector(`[data-fragment-selector="${id}"]`).click();
+const check = (condition, label) => { if (!condition) throw Error(label); result.textContent += '\nPASS: ' + label; };
+try {
+  result.textContent = '';
+  check(toggle.disabled && toggle.textContent === 'Show current' && viewer.classList.contains('is-show-all') && targets().length === 2, 'Initial IMAGE: all regions visible, toggle disabled');
+  check(sessionStorage.getItem(key) === null, 'Automatic override does not save preference');
+  targets()[0].dispatchEvent(new MouseEvent('click', {bubbles:true}));
+  check(!toggle.disabled && toggle.textContent === 'Show all' && targets().length === 0 && !viewer.classList.contains('is-show-all'), 'Mouse selection restores preferred current mode');
+  toggle.click();
+  check(targets().length === 1 && sessionStorage.getItem(key) === 'true', 'Explicit all mode persists');
+  select('1');
+  check(toggle.disabled && targets().length === 2 && sessionStorage.getItem(key) === 'true', 'IMAGE preserves explicit all preference');
+  targets()[1].dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',bubbles:true,cancelable:true}));
+  check(!toggle.disabled && targets().length === 1 && document.querySelector('[data-reader-fragment="3"]').classList.contains('is-selected'), 'Keyboard selection restores all preference');
+  toggle.click();
+  select('4');
+  check(toggle.disabled && targets().length === 1 && sessionStorage.getItem(key) === 'false', 'Unavailable region on another page uses all without changing preference');
+  targets()[0].dispatchEvent(new KeyboardEvent('keydown', {key:' ',bubbles:true,cancelable:true}));
+  check(!toggle.disabled && targets().length === 0 && toggle.getAttribute('aria-pressed') === 'false', 'Space selects region and restores current preference');
+  select('6');
+  check(toggle.disabled && targets().length === 0, 'Page with no regions remains safe');
+  result.textContent += '\nALL TESTS PASSED';
+  document.title = 'PASS — Reader marquee visibility regression';
+} catch (error) {
+  result.textContent += '\nFAIL: ' + error.message;
+  document.title = 'FAIL — Reader marquee visibility regression';
+  throw error;
+} finally {
+  if (oldPreference === null) sessionStorage.removeItem(key);
+  else sessionStorage.setItem(key, oldPreference);
+}
+</script>
+</body></html>
