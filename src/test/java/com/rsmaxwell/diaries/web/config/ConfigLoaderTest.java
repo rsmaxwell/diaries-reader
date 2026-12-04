@@ -16,7 +16,7 @@ class ConfigLoaderTest {
             ConfigLoader.MQTT_PASSWORD, "secret-value");
 
     @Test
-    void loadsStrictFileAndResolvesCredentialsOnlyFromEnvironment() throws Exception {
+    void loadsStrictFileAndResolvesCredentialsFromEnvironment() throws Exception {
         LoadedConfiguration loaded = new ConfigLoader().load(example, credentials);
 
         assertThat(loaded.config().mqtt().topicPrefix()).isEqualTo("diaries");
@@ -176,6 +176,122 @@ class ConfigLoaderTest {
                     .isInstanceOf(com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException.class);
         } finally {
             Files.deleteIfExists(legacy);
+        }
+    }
+
+    @Test
+    void resolvesFilePairWithoutChangingGeneralConfiguration() throws Exception {
+        LoadedConfiguration loaded = loadWithFileCredentials(
+                "\"username\": \"file-user\", \"password\": \"  file-secret  \"", Map.of());
+        assertThat(loaded.credentials().username()).isEqualTo("file-user");
+        assertThat(loaded.credentials().password()).isEqualTo("  file-secret  ");
+        assertThat(loaded.config().mqtt().host()).isEqualTo("localhost");
+        assertThat(loaded.toString()).doesNotContain("file-user", "file-secret");
+    }
+
+    @Test
+    void completeEnvironmentPairOverridesFilePair() throws Exception {
+        LoadedConfiguration loaded = loadWithFileCredentials(
+                "\"username\": \"file-user\", \"password\": \"file-secret\"", credentials);
+        assertThat(loaded.credentials().username()).isEqualTo("diaries-reader");
+        assertThat(loaded.credentials().password()).isEqualTo("secret-value");
+        assertThat(loaded.toString()).doesNotContain("file-secret", "secret-value");
+    }
+
+    @Test
+    void rejectsPartialOrBlankEnvironmentEvenWithCompleteFilePair() throws Exception {
+        for (Map<String, String> env : java.util.List.of(
+                Map.of(ConfigLoader.MQTT_USERNAME, "env-user"),
+                Map.of(ConfigLoader.MQTT_PASSWORD, "env-secret"),
+                Map.of(ConfigLoader.MQTT_USERNAME, "env-user", ConfigLoader.MQTT_PASSWORD, " "),
+                Map.of(ConfigLoader.MQTT_USERNAME, "", ConfigLoader.MQTT_PASSWORD, "env-secret"))) {
+            assertThatThrownBy(() -> loadWithFileCredentials(
+                    "\"username\": \"file-user\", \"password\": \"file-secret\"", env))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining(ConfigLoader.MQTT_USERNAME)
+                    .hasMessageNotContaining("env-secret")
+                    .hasMessageNotContaining("file-secret");
+        }
+    }
+
+    @Test
+    void rejectsIncompleteOrBlankFilePair() throws Exception {
+        for (String fields : new String[] {
+                "\"username\": \"file-user\"", "\"password\": \"file-secret\"",
+                "\"username\": \"file-user\", \"password\": \" \"",
+                "\"username\": \"\", \"password\": \"file-secret\"" }) {
+            assertThatThrownBy(() -> loadWithFileCredentials(fields, Map.of()))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("mqtt.username")
+                    .hasMessageNotContaining("file-secret");
+        }
+    }
+
+    @Test
+    void rejectsNonStringCredentialFieldsWithoutDisclosure() throws Exception {
+        for (String fields : new String[] {
+                "\"username\": null", "\"password\": 123", "\"username\": true",
+                "\"password\": {\"value\": \"file-secret\"}" }) {
+            assertThatThrownBy(() -> loadWithFileCredentials(fields, credentials))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("must be a JSON string")
+                    .hasMessageNotContaining("file-secret");
+        }
+    }
+
+    @Test
+    void malformedAndDuplicateCredentialJsonErrorsDoNotExposeValues() throws Exception {
+        for (String fields : new String[] {
+                "\"password\": \"file-secret\" invalid",
+                "\"password\": \"file-secret\", \"password\": \"other-secret\"" }) {
+            assertThatThrownBy(() -> loadWithFileCredentials(fields, credentials))
+                    .isInstanceOf(java.io.IOException.class)
+                    .hasMessageContaining("details suppressed")
+                    .hasMessageNotContaining("file-secret")
+                    .hasNoCause();
+        }
+    }
+
+    @Test
+    void unknownMqttPropertiesRemainRejected() throws Exception {
+        assertThatThrownBy(() -> loadWithFileCredentials(
+                "\"username\": \"file-user\", \"password\": \"file-secret\", \"unknown\": true", Map.of()))
+                .isInstanceOf(com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException.class)
+                .hasMessageNotContaining("file-secret");
+    }
+
+    @Test
+    void safeDiagnosticIdentifiesObsoleteProjectionProperty() throws Exception {
+        String json = Files.readString(example).replace("\"projection\": {",
+                "\"projection\": { \"initialReplayQuietPeriodMillis\": 1500,");
+        Path file = writeTempConfiguration("diaries-reader-diagnostic", json);
+        try {
+            assertThatThrownBy(() -> new ConfigLoader().load(file, credentials))
+                    .isInstanceOfSatisfying(com.fasterxml.jackson.core.JsonProcessingException.class,
+                            error -> assertThat(ConfigLoader.safeJsonDiagnostic(error))
+                                    .contains("projection.initialReplayQuietPeriodMillis", "remove"));
+        } finally {
+            Files.deleteIfExists(file);
+        }
+    }
+
+    @Test
+    void safeDiagnosticNeverEchoesUnknownPropertyNamesOrValues() throws Exception {
+        assertThatThrownBy(() -> loadWithFileCredentials(
+                "\"username\": \"file-user\", \"password\": \"file-secret\", \"secret-key\": \"secret-value\"", Map.of()))
+                .isInstanceOfSatisfying(com.fasterxml.jackson.core.JsonProcessingException.class,
+                        error -> assertThat(ConfigLoader.safeJsonDiagnostic(error))
+                                .contains("Unrecognised property in mqtt")
+                                .doesNotContain("secret-key", "secret-value", "file-user", "file-secret"));
+    }
+
+    private LoadedConfiguration loadWithFileCredentials(String fields, Map<String, String> env) throws Exception {
+        Path file = writeTempConfiguration("diaries-reader-credentials", Files.readString(example)
+                .replace("\"mqtt\": {", "\"mqtt\": { " + fields + ","));
+        try {
+            return new ConfigLoader().load(file, env);
+        } finally {
+            Files.deleteIfExists(file);
         }
     }
 

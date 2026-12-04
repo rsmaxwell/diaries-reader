@@ -7,8 +7,8 @@ rem Usage:
 rem     run-reader.bat [configuration-file]
 rem
 rem The default configuration is %USERPROFILE%\.diaries\diaries-reader.json.
-rem MQTT credentials must already be present in DIARIES_READER_MQTT_USERNAME and
-rem DIARIES_READER_MQTT_PASSWORD; this script never reads or stores them.
+rem The Reader resolves credentials from the environment or external JSON.
+rem This script never reads or stores them.
 
 set "SCRIPT_DIR=%~dp0"
 set "EXIT_CODE=0"
@@ -50,18 +50,6 @@ if not exist "%GRADLE_WRAPPER%" (
 if not exist "%CONFIG_FILE%" (
     echo ERROR: Diaries Reader configuration file not found: "%CONFIG_FILE%" >&2
     echo Copy diaries-reader\config\diaries-reader.example.json to a developer-owned file and adjust it. >&2
-    set "EXIT_CODE=1"
-    goto :cleanup
-)
-
-if not defined DIARIES_READER_MQTT_USERNAME (
-    echo ERROR: DIARIES_READER_MQTT_USERNAME is not set. >&2
-    set "EXIT_CODE=1"
-    goto :cleanup
-)
-
-if not defined DIARIES_READER_MQTT_PASSWORD (
-    echo ERROR: DIARIES_READER_MQTT_PASSWORD is not set. >&2
     set "EXIT_CODE=1"
     goto :cleanup
 )

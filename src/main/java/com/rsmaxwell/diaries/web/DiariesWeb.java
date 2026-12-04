@@ -24,6 +24,9 @@ public final class DiariesWeb {
         try {
             LoadedConfiguration loaded = new ConfigLoader().load(args);
             run(loaded);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+            System.err.println("Unable to start diaries-reader: " + ConfigLoader.safeJsonDiagnostic(exception));
+            System.exit(1);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
         } catch (Exception exception) {

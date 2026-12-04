@@ -51,8 +51,8 @@ deploy.bat [image]         build a local image; never push it
 ```
 
 `run-reader.bat` defaults to
-`%USERPROFILE%\.diaries\diaries-reader.json` and requires the two MQTT credential
-environment variables described below. `deploy.bat` defaults to the local image
+`%USERPROFILE%\.diaries\diaries-reader.json`. Credentials are resolved
+by the Reader as described below. `deploy.bat` defaults to the local image
 name `diaries-reader:local`; registry publication remains the responsibility of
 the `diaries-reader-pipeline` Jenkins job.
 
@@ -155,12 +155,32 @@ fragment content diagnostics.
 
 Copy `config/diaries-reader.example.json` for a directly run service. The strict
 JSON schema has `http`, `mqtt`, `projection`, `content` and `site` sections.
-MQTT credentials are deliberately absent from the file and are required in:
+MQTT credentials are absent from tracked configuration templates. Supply a complete
+pair in the environment:
 
 ```text
 DIARIES_READER_MQTT_USERNAME
 DIARIES_READER_MQTT_PASSWORD
 ```
+
+Alternatively, add these two optional properties to the existing `mqtt` object
+in your private external configuration (keep the other MQTT settings):
+
+```json
+"username": "diaries-reader",
+"password": "<local password>"
+```
+
+Both values must be nonblank strings. The Reader preserves exact characters.
+A complete environment pair overrides the file pair; if either environment
+variable exists but the pair is incomplete or blank, startup fails instead of
+falling back or mixing sources. If neither variable exists, the file pair is
+required. Supplied JSON credential properties must be strings even when overridden.
+Never place actual credentials in tracked templates, source bundles or evidence.
+Restrict access to the external file to your own account (and the service account
+if needed). Upgrade the Reader before adding these properties to a private file;
+older versions reject them. Remove the properties before rolling back to an older
+Reader and restore environment credentials.
 
 The committed Docker example uses the local Compose service names. Adjust
 `http.publicBaseUrl` and `content.publicResponderBaseUrl` for the externally
@@ -180,7 +200,17 @@ production JSON file. Omitting it remains compatible and produces the old
 `/files/...` route. Browsers do not need access to the internal
 `content.responderBaseUrl`.
 
-For development infrastructure, run Mosquitto/responder as usual and start:
+For development infrastructure, run Mosquitto/responder as usual. With the private
+file configured, clear both environment variables in the current CMD session and run:
+
+```bat
+set "DIARIES_READER_MQTT_USERNAME="
+set "DIARIES_READER_MQTT_PASSWORD="
+diaries-reader\scripts\windows\run-reader.bat
+```
+
+Alternatively, from the parent repository in PowerShell use the environment-based
+method with the credential-free example:
 
 ```powershell
 $env:DIARIES_READER_MQTT_USERNAME='diaries-reader'
