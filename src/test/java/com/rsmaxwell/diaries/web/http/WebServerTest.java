@@ -49,6 +49,24 @@ class WebServerTest {
     }
 
     @Test
+    void primaryNavigationContainsOnlyOneCalendarLinkOnIndexYearAndMonth() throws Exception {
+        try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
+            server.start();
+            for (String path : new String[] { "/reader/", "/reader/2026", "/reader/2026/09" }) {
+                HttpResponse<String> page = get(server, path);
+                assertThat(page.statusCode()).as("HTTP status for %s", path).isEqualTo(200);
+                String primaryNavigation = page.body()
+                        .split("<nav aria-label=\"Primary navigation\">", 2)[1]
+                        .split("</nav>", 2)[0];
+                assertThat(occurrences(primaryNavigation, ">Calendar</a>"))
+                        .as("Calendar navigation link count for %s", path).isEqualTo(1);
+                assertThat(primaryNavigation).contains("<a href=\"/reader\">Calendar</a>",
+                        ">About</a>", ">Edit diaries</a>");
+            }
+        }
+    }
+
+    @Test
     void canonicalCalendarIndexYearMonthDayAndFragmentKeepSourceProvenance() throws Exception {
         try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
             server.start();

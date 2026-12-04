@@ -16,7 +16,6 @@
       <a class="site-title" href="{{ homeUrl }}">{{ siteTitle }}</a>
       <nav aria-label="Primary navigation">
         <a href="{{ yearsUrl }}">Calendar</a>
-        <a href="{{ diariesUrl }}">Calendar</a>
         <a href="{{ aboutUrl }}">About</a>
         <a href="{{ editorUrl }}">Edit diaries</a>
       </nav>
