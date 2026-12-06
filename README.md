@@ -1,5 +1,7 @@
 # Diaries reader
 
+Historical change-control records are maintained outside the application Git repositories, in the independent change-control directory (on the primary Windows workstation: `C:\Users\Richard\change-control`). Paths beginning with `complete/` in historical evidence references are relative to that directory, not this repository.
+
 `diaries-reader` is the server-side, read-only web projection for Diaries. It does
 not replace or deprecate `diaries-editor`: editors continue to use the Angular
 client to authenticate, lock, create and maintain fragments. The
@@ -248,7 +250,7 @@ The public reader's retained projection supports IMAGE Fragments with an optiona
 
 The public reader remains a **read-only** MQTT retained-state consumer: it does not mutate Fragments, Marquees, Image rows or Files. Missing catalogue metadata or media should degrade to unavailable/non-clickable content rather than produce a misleading link. Existing MARQUEE transcription and legacy embedded HTML rendering remain supported pending separate 0028 migration. Retained Fragment and Marquee updates/tombstones must reconcile on reconnect and restart.
 
-The 0051-compatible production public reader image is `rsmaxwell/diaries-web:0.0.9-build-9`, coordinated with responder build-85 and Angular client build-79. After production link/IMAGE-Marquee writes, old pre-0051 readers are **not approved rollback targets**. See the parent architecture/0051 change-control acceptance review for the precise rollback boundary.
+The 0051-compatible production public reader image is `rsmaxwell/diaries-web:0.0.9-build-9`, coordinated with responder build-85 and Angular client build-79. After production link/IMAGE-Marquee writes, old pre-0051 readers are **not approved rollback targets**. See the parent architecture documentation and independent completed 0051 change-control acceptance review for the precise rollback boundary.
 
 ## Troubleshooting
 
