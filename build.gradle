@@ -24,6 +24,16 @@ java {
 
 repositories {
     mavenCentral()
+
+    // 0072-DEF: the Paho fork build is published to Archiva integration; take only that group from it.
+    // Remove (with the catalog entry) when upstream releases the fixes.
+    maven {
+        name = 'archivaIntegrationPaho'
+        url = "${providers.gradleProperty('mavenRepositoryBaseURL').getOrElse('https://pluto.rsmaxwell.co.uk/archiva/repository')}/integration"
+        content {
+            includeGroup 'com.rsmaxwell.paho'
+        }
+    }
 }
 
 dependencies {
@@ -31,7 +41,7 @@ dependencies {
     implementation libs.pebble
     implementation libs.jackson.databind
     implementation libs.commons.cli
-    implementation libs.org.eclipse.paho.mqttv5.client
+    implementation libs.com.rsmaxwell.paho.mqttv5.client
     implementation libs.owasp.html.sanitizer
     implementation libs.slf4j.api
 
