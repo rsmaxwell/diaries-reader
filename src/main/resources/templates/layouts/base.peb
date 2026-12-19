@@ -9,24 +9,30 @@
   <link rel="canonical" href="{{ canonicalUrl }}">
   <link rel="stylesheet" href="{{ cssUrl }}">
 </head>
-<body>
+<body class="{% block bodyClass %}site-page{% endblock %}">
   <a class="skip-link" href="#main-content">Skip to diary content</a>
-  <header class="site-header">
-    <div class="site-header__inner">
+  {% block header %}
+  <header class="site-bar">
+    <div class="site-bar__inner">
       <a class="site-title" href="{{ homeUrl }}">{{ siteTitle }}</a>
-      <nav aria-label="Primary navigation">
-        <a href="{{ yearsUrl }}">Calendar</a>
-        <a href="{{ aboutUrl }}">About</a>
-        <a href="{{ editorUrl }}">Edit diaries</a>
-      </nav>
+      <details class="menu">
+        <summary class="menu__button" aria-label="Menu">{% include "partials/menu-icon.peb" %}</summary>
+        <div class="menu__panel">
+          {% include "partials/primary-nav.peb" %}
+          <p class="menu__version">Read-only diary archive · version {{ version }}</p>
+        </div>
+      </details>
     </div>
   </header>
-  <main id="main-content" class="page-shell">
+  {% endblock %}
+  <main id="main-content" class="{% block mainClass %}page-shell{% endblock %}">
     {% block content %}{% endblock %}
   </main>
+  {% block footer %}
   <footer class="site-footer">
     <p>Read-only diary archive · version {{ version }}</p>
   </footer>
+  {% endblock %}
   <script src="{{ jsUrl }}" defer></script>
 </body>
 </html>

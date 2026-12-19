@@ -29,10 +29,7 @@ button, select { font: inherit; }
 .skip-link:focus { top: 1rem; }
 .visually-hidden { clip: rect(0 0 0 0); clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
 
-.site-header { border-bottom: 1px solid var(--line); background: rgba(255, 253, 248, .96); }
-.site-header__inner { width: min(92rem, calc(100% - 2rem)); margin: 0 auto; padding: 1rem 0; display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
 .site-title { font-size: 1.45rem; font-weight: 700; text-decoration: none; }
-.site-header nav { display: flex; gap: 1rem; }
 .page-shell { width: min(92rem, calc(100% - 2rem)); margin: 0 auto; padding: 2rem 0 4rem; }
 .page-heading { max-width: 48rem; margin-bottom: 2rem; }
 .page-heading h1 { font-size: clamp(2rem, 5vw, 3.7rem); line-height: 1.08; margin: .2rem 0 .6rem; }
@@ -223,54 +220,6 @@ button, select { font: inherit; }
 .request-id { color: var(--muted); font-family: ui-monospace, monospace; font-size: .8rem; }
 .site-footer { border-top: 1px solid var(--line); color: var(--muted); font-family: system-ui, sans-serif; font-size: .78rem; padding: 1.2rem; text-align: center; }
 
-/* Calendar month/day pages keep navigation and the manuscript viewer in view.
-   The transcript alone scrolls; other pages retain ordinary document scrolling. */
-@media (min-width: 48.001rem) {
-  body:has(.month-reader) {
-    display: flex;
-    flex-direction: column;
-    height: 100dvh;
-    min-height: 0;
-    overflow: hidden;
-  }
-  body:has(.month-reader) .site-header,
-  body:has(.month-reader) .site-footer { flex: 0 0 auto; }
-  body:has(.month-reader) .site-footer { padding: .35rem 1rem; }
-  body:has(.month-reader) .page-shell {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    min-height: 0;
-    padding-top: 1rem;
-    padding-bottom: .5rem;
-    overflow: hidden;
-  }
-  body:has(.month-reader) .page-shell > .breadcrumbs,
-  body:has(.month-reader) .page-shell > .month-heading,
-  body:has(.month-reader) .page-shell > .month-navigation { flex: 0 0 auto; }
-  body:has(.month-reader) .page-shell > .breadcrumbs { margin-bottom: .5rem; }
-  body:has(.month-reader) .page-shell > .month-heading { margin-bottom: .3rem; }
-  body:has(.month-reader) .page-shell > .month-navigation { margin-bottom: .65rem; }
-  .month-reader { flex: 1 1 auto; min-height: 0; }
-  .month-reader .reader-viewer {
-    position: relative;
-    top: auto;
-    min-height: 0;
-    max-height: 100%;
-    overflow-y: auto;
-  }
-  .month-reader .month-transcript {
-    min-height: 0;
-    max-height: 100%;
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
-    scrollbar-gutter: stable;
-  }
-}
-
-@media (max-width: 64rem) {
-  .month-reader { grid-template-columns: minmax(20rem, .9fr) minmax(24rem, 1.1fr); }
-}
 
 @media (max-width: 48rem) {
   :root { font-size: 17px; }
@@ -284,6 +233,92 @@ button, select { font: inherit; }
   .reader-viewer.is-expanded { inset: 0; position: fixed; z-index: 90; border: 0; border-radius: 0; display: flex; flex-direction: column; }
   .reader-viewer.is-expanded .viewer-surface { flex: 1 1 auto; min-height: 0; }
   .viewer-is-expanded { overflow: hidden; }
+}
+
+/* ---------------------------------------------------------------------------
+   0085-FEAT: thin site bar with a menu (all pages), and the reader: one page with
+   three panels — Source, Entry, Month. Below the wide limit the panels are a pager
+   (one at a time, native scroll-snap swiping; JS adds Photos-style gestures on the
+   Source image); at and above it they are three columns. On short screens (phone
+   landscape) the bar and footer hide and appear on a tap.
+   --------------------------------------------------------------------------- */
+.site-bar { border-bottom: 1px solid var(--line); background: var(--surface); }
+.site-bar__inner { width: min(92rem, calc(100% - 2rem)); margin: 0 auto; min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.site-bar .site-title { font-size: 1.3rem; }
+.menu { position: relative; flex: 0 0 auto; }
+.menu__button { list-style: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 22px; color: var(--accent-dark); cursor: pointer; }
+.menu__button::-webkit-details-marker { display: none; }
+.menu__button:hover, .menu[open] .menu__button { background: var(--selected); }
+.menu__panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; width: min(20rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 4rem); overflow-y: auto; box-sizing: border-box; padding: .4rem 0 .75rem; background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; box-shadow: 0 8px 24px rgba(40, 36, 31, .18); font: 15px/1.35 system-ui, sans-serif; }
+.menu__heading { margin: .75rem 1rem .25rem; font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.menu__links, .menu nav[aria-label="Primary navigation"] { display: flex; flex-direction: column; }
+.menu__links a, .menu nav[aria-label="Primary navigation"] a { display: flex; align-items: center; min-height: 44px; padding: 0 1rem; text-decoration: none; }
+.menu__links a:hover, .menu nav[aria-label="Primary navigation"] a:hover { background: var(--selected); }
+.menu nav[aria-label="Primary navigation"] { border-top: 1px solid var(--line); margin-top: .6rem; padding-top: .25rem; }
+.menu__pair { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; padding: .25rem 1rem; }
+.menu__pair a { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 .4rem; border: 1px solid var(--line); border-radius: .4rem; text-decoration: none; text-align: center; font-size: .88rem; }
+.menu__source { margin: 0 1rem .5rem; font-size: .85rem; overflow-wrap: anywhere; }
+.menu__buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: 0 1rem; }
+.menu__buttons button { min-height: 44px; background: var(--surface); border: 1px solid var(--accent); border-radius: .4rem; color: var(--accent-dark); font: 600 .82rem system-ui, sans-serif; cursor: pointer; }
+.menu__buttons button:hover:not(:disabled), .menu__buttons button[aria-pressed="true"] { background: var(--selected); }
+.menu__buttons button:disabled { border-color: var(--line); color: var(--muted); opacity: .55; cursor: not-allowed; }
+.menu__version { margin: .75rem 1rem 0; font-size: .75rem; color: var(--muted); }
+
+body.reader-page { height: 100dvh; overflow: hidden; }
+.reader-shell { height: 100dvh; }
+.reader { position: relative; height: 100%; display: flex; flex-direction: column; background: var(--surface); }
+.reader-bar { flex: 0 0 auto; position: relative; z-index: 30; background: var(--surface); border-bottom: 1px solid var(--line); }
+.reader-bar__line { display: flex; align-items: center; min-height: 44px; padding: 0 max(.25rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left)); }
+.reader-bar__date { flex: 1 1 auto; margin: 0; font: 500 .9rem/1.2 system-ui, sans-serif; color: var(--muted); }
+.reader-tabs { display: flex; }
+.reader-tab { flex: 1 1 0; min-height: 44px; display: flex; align-items: center; justify-content: center; position: relative; font: 500 .92rem system-ui, sans-serif; color: var(--muted); text-decoration: none; }
+.reader-tab[aria-current="true"] { color: var(--ink); font-weight: 700; }
+.reader-tab[aria-current="true"]::after { content: ""; position: absolute; left: 30%; right: 30%; bottom: 0; height: 3px; border-radius: 2px; background: var(--accent); }
+.reader-panels { flex: 1 1 auto; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.reader-panels::-webkit-scrollbar { display: none; }
+.reader-panel { flex: 0 0 100%; min-width: 0; height: 100%; box-sizing: border-box; overflow-y: auto; scroll-snap-align: start; scroll-snap-stop: always; overscroll-behavior-y: contain; }
+.reader-panel--source { background: #282828; overflow: hidden; }
+.reader .reader-viewer { height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; position: relative; top: auto; }
+.reader .viewer-surface { height: 100%; aspect-ratio: auto; border: 0; }
+
+.entry { max-width: 40rem; margin: 0 auto; padding: 1.25rem max(1.25rem, env(safe-area-inset-right)) 2rem max(1.25rem, env(safe-area-inset-left)); }
+.entry__heading { margin: 0 0 1rem; font-size: 1.35rem; line-height: 1.2; }
+.reader .reader-fragment { background: transparent; border-radius: 0; margin: 0 0 1.25rem; padding: 0; }
+.reader .reader-fragment + .reader-fragment { border-top: 1px solid var(--line); padding-top: 1.25rem; }
+.reader .reader-fragment.is-selected { background: transparent; box-shadow: inset 3px 0 0 var(--accent); padding-left: .9rem; }
+.reader .fragment__content { font-size: 1.1rem; line-height: 1.6; }
+.day-navigation { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-top: 2rem; }
+.day-link { display: flex; align-items: center; min-height: 48px; padding: 0 .9rem; border: 1px solid var(--line); border-radius: .5rem; font: 500 .92rem system-ui, sans-serif; text-decoration: none; }
+.day-link--next { grid-column: 2; justify-content: flex-end; text-align: right; }
+
+.month-list__title { margin: 0; padding: .9rem 1rem .5rem; font: 700 .75rem system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.month-list { list-style: none; margin: 0; padding: 0 0 1rem; }
+.month-day { display: flex; gap: .8rem; align-items: baseline; min-height: 52px; box-sizing: border-box; padding: .75rem max(1rem, env(safe-area-inset-right)) .75rem max(1rem, env(safe-area-inset-left)); border-bottom: 1px solid #e6dccb; color: var(--ink); text-decoration: none; }
+.month-day:hover { background: #faf4e8; }
+.month-day.is-current { background: var(--selected); }
+.month-day__date { flex: 0 0 3.8rem; font: 600 .85rem system-ui, sans-serif; color: var(--muted); }
+.month-day__text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .95rem; }
+
+.reader-footer { flex: 0 0 auto; position: relative; z-index: 30; display: flex; justify-content: center; gap: 4.5rem; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--surface); }
+.reader-footer__button { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; color: var(--accent-dark); font: 400 1.6rem/1 system-ui, sans-serif; text-decoration: none; }
+.reader-dots { display: none; }
+
+/* Wide: three columns — Month | Source | Entry. */
+@media (min-width: 68.75rem) {
+  .reader-tabs { display: none; }
+  .reader-panels { display: grid; grid-template-columns: 19rem minmax(0, 1fr) minmax(22rem, 30rem); grid-template-rows: minmax(0, 1fr); overflow: hidden; scroll-snap-type: none; }
+  .reader-panel { height: auto; }
+  .reader-panel--month { order: -1; border-right: 1px solid var(--line); }
+}
+
+/* Short screens in the pager (phone landscape): bar and footer appear on a tap. */
+@media (max-width: 68.6875rem) and (max-height: 30rem) {
+  .js .reader-bar { position: absolute; left: 0; right: 0; top: 0; box-shadow: 0 2px 8px rgba(0, 0, 0, .08); transform: translateY(-100%); transition: transform .2s ease; }
+  .js .reader-footer { position: absolute; left: 0; right: 0; bottom: 0; transform: translateY(100%); transition: transform .2s ease; }
+  .js .reader.is-chrome-visible .reader-bar, .js .reader.is-chrome-visible .reader-footer { transform: none; }
+  .js .reader-dots { display: flex; position: absolute; left: 50%; bottom: 8px; z-index: 20; transform: translateX(-50%); gap: 8px; padding: 6px 10px; border-radius: 12px; background: rgba(255, 253, 248, .9); pointer-events: none; }
+  .reader-dots span { width: 8px; height: 8px; border-radius: 4px; background: #cbbfa8; }
+  .reader-dots span.is-current { background: var(--accent); }
 }
 
 @media (prefers-reduced-motion: reduce) {

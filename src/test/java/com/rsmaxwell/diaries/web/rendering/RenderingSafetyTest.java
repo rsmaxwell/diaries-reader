@@ -215,8 +215,10 @@ class RenderingSafetyTest {
         String month = resourceText("/templates/month-reader.peb");
         String source = resourceText("/templates/source-page.peb");
 
-        assertThat(occurrences(month, "fragment.html | raw")).isEqualTo(3);
-        assertThat(occurrences(month, "| raw")).isEqualTo(3);
+        // 0085-FEAT: the month page no longer has the (always empty) annual
+        // preamble/epilogue sections, so only the Entry fragments render raw.
+        assertThat(occurrences(month, "fragment.html | raw")).isEqualTo(1);
+        assertThat(occurrences(month, "| raw")).isEqualTo(1);
         assertThat(occurrences(source, "| raw")).isEqualTo(1);
         assertThat(month).contains("fragment.html | raw")
                 .doesNotContain("mediaAltText | raw", "mediaCaption | raw", "mediaUrl | raw");

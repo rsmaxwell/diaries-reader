@@ -82,17 +82,25 @@ class WebServerTest {
                     .doesNotContain("href=\"/reader/2026/09\">September 2026</a>");
             assertThat(month.statusCode()).isEqualTo(200);
             assertThat(month.body()).contains("data-month-reader", "data-reader-fragment=\"33\"",
-                    "data-page-id=\"22\"", "Original page", "Scrollable diary transcriptions",
+                    "data-page-id=\"22\"", "Original page", "Diary transcriptions for Tuesday 1 September 2026",
                     "tabindex=\"0\"", "role=\"region\"");
+            // 0085-FEAT: the month page opens on its first day; other days are rows in the Month panel.
+            assertThat(month.body()).doesNotContain("data-reader-fragment=\"34\"", "Back to full month",
+                    "Open entry 33 in its individual view");
+            assertThat(month.body()).containsPattern(
+                    "(?s)class=\"month-day is-current\" href=\"/reader/2026/09/01\" aria-current=\"date\">.*?A diary entry</span>");
+            assertThat(month.body()).containsPattern(
+                    "(?s)class=\"month-day\" href=\"/reader/2026/09/02\">.*?A later entry</span>");
+            assertThat(month.body()).doesNotContain("alert(1)</span>");
             assertThat(day.statusCode()).isEqualTo(200);
-            assertThat(day.body()).contains("data-reader-fragment=\"33\"", "Back to full month", "href=\"/reader/2026/09\"")
+            assertThat(day.body()).contains("data-reader-fragment=\"33\"", "href=\"/reader/2026/09\"")
                     .doesNotContain("data-reader-fragment=\"34\"");
-            assertThat(month.body()).doesNotContain("Back to full month");
+            assertThat(day.body()).containsPattern("href=\"/reader/2026/08/31\" data-previous-day>‹ Monday 31 August<")
+                    .containsPattern("href=\"/reader/2026/09/02\" data-next-day>Wednesday 2 September ›<");
             assertThat(fragment.statusCode()).isEqualTo(200);
             assertThat(fragment.body()).containsPattern("(?s)data-reader-fragment=\"33\".*?aria-current=\"true\"");
             assertThat(month.body()).contains("data-fragment-url=\"/reader/2026/09/01/33\"",
-                    "data-calendar-month-view=\"true\"",
-                    "href=\"/reader/2026/09/01/33\" aria-label=\"Open entry 33 in its individual view\"");
+                    "data-calendar-month-view=\"false\"");
             assertThat(day.body()).contains("data-calendar-month-view=\"false\"");
         }
     }
@@ -130,9 +138,11 @@ class WebServerTest {
                     "data-fragment-url=\"/reader/2026/09/01/87\"");
             HttpResponse<String> single = get(server, "/reader/2026/09/01/87");
             assertThat(single.statusCode()).isEqualTo(200);
+            // 0085-FEAT: a fragment URL shows its whole day with that fragment selected.
             assertThat(single.body()).contains("data-reader-fragment=\"87\"", "Second volume entry",
-                    "data-calendar-month-view=\"false\"", "Back to full month")
-                    .doesNotContain("data-reader-fragment=\"33\"");
+                    "data-reader-fragment=\"33\"", "data-calendar-month-view=\"false\"")
+                    .containsPattern("(?s)data-reader-fragment=\"87\"[^>]*?aria-current=\"true\"")
+                    .doesNotContain("Back to full month");
             assertThat(get(server, "/reader/2026/09/02/87").statusCode()).isEqualTo(404);
         }
     }

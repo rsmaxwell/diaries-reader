@@ -54,6 +54,8 @@ public final class WebServer implements AutoCloseable {
     private final SiteUrls urls;
     private final DateTimeFormatter dateFormatter;
     private final DateTimeFormatter dayHeadingFormatter;
+    private final DateTimeFormatter entryDayFormatter;
+    private final DateTimeFormatter monthDayFormatter;
     private final String representationVersion;
     private final Javalin app;
 
@@ -67,6 +69,8 @@ public final class WebServer implements AutoCloseable {
         urls = new SiteUrls(config.http().basePath());
         dateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(config.site().locale());
         dayHeadingFormatter = DateTimeFormatter.ofPattern("EEEE d", config.site().locale());
+        entryDayFormatter = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", config.site().locale());
+        monthDayFormatter = DateTimeFormatter.ofPattern("EEE d", config.site().locale());
         representationVersion = Integer.toUnsignedString((buildInfo.version() + "|" + buildInfo.buildId()
                 + "|" + buildInfo.buildDate() + "|" + buildInfo.gitCommit()).hashCode(), 16)
                 + "-" + staticAssetFingerprint();
@@ -257,9 +261,13 @@ public final class WebServer implements AutoCloseable {
             selected = requested;
         }
         long selectedId = selected.fragment().id();
-        // A fragment URL displays exactly that historical entry. Day URLs
-        // display the full day and month URLs display the full month.
-        List<ResolvedFragment> displayedFragments = fragmentId == null ? fragments : List.of(selected);
+        // 0085-FEAT: the Entry panel always shows one whole historical day: the
+        // requested day, the day of the requested fragment, or (month URL) the
+        // first day of the month. The Month panel lists every day of the month.
+        LocalDate selectedDay = selected.fragment().date();
+        List<ResolvedFragment> monthFragments = snapshot.fragmentsForCalendarMonth(month);
+        List<ResolvedFragment> displayedFragments = day != null ? fragments
+                : monthFragments.stream().filter(item -> item.fragment().date().equals(selectedDay)).toList();
         List<ResolvedFragment> chronology = snapshot.calendarMonths().stream()
                 .flatMap(value -> snapshot.fragmentsForCalendarMonth(value).stream()).toList();
         List<Map<String, Object>> views = displayedFragments.stream().map(value -> {
@@ -328,6 +336,17 @@ public final class WebServer implements AutoCloseable {
             model.put("previousFragment", selectedIndex > 0 ? views.get(selectedIndex - 1) : null);
             model.put("nextFragment", selectedIndex + 1 < views.size() ? views.get(selectedIndex + 1) : null);
         }
+        model.put("monthName", monthLabel(month));
+        model.put("entryDay", Map.of("label", entryDayFormatter.format(selectedDay), "iso", selectedDay.toString(),
+                "url", urls.calendarDay(selectedDay)));
+        model.put("monthDays", monthDays(monthFragments, selectedDay));
+        List<LocalDate> chronologyDays = chronology.stream().map(item -> item.fragment().date()).distinct().toList();
+        int dayIndex = chronologyDays.indexOf(selectedDay);
+        model.put("hasPreviousDay", dayIndex > 0);
+        model.put("hasNextDay", dayIndex >= 0 && dayIndex + 1 < chronologyDays.size());
+        model.put("previousDay", dayIndex > 0 ? dayLink(chronologyDays.get(dayIndex - 1)) : null);
+        model.put("nextDay", dayIndex >= 0 && dayIndex + 1 < chronologyDays.size()
+                ? dayLink(chronologyDays.get(dayIndex + 1)) : null);
         model.put("monthOptions", snapshot.monthsForYear(month.getYear()).stream().map(m -> {
             Map<String, Object> option = link(monthLabel(m), urls.calendarMonth(m));
             option.put("selected", m.equals(month));
@@ -335,6 +354,51 @@ public final class WebServer implements AutoCloseable {
         }).toList());
         renderSnapshot(ctx, "month-reader.peb", model, snapshot,
                 "calendar-" + month + "-day-" + day + "-fragment-" + selectedId, head);
+    }
+
+    /** 0085-FEAT: one row per historical day in the month, for the Month panel. */
+    private List<Map<String, Object>> monthDays(List<ResolvedFragment> monthFragments, LocalDate selectedDay) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        LocalDate previous = null;
+        for (ResolvedFragment item : monthFragments) {
+            LocalDate date = item.fragment().date();
+            if (date.equals(previous)) continue;
+            previous = date;
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("label", monthDayFormatter.format(date));
+            row.put("iso", date.toString());
+            row.put("url", urls.calendarDay(date));
+            row.put("snippet", snippet(item));
+            row.put("current", date.equals(selectedDay));
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    private Map<String, Object> dayLink(LocalDate date) {
+        Map<String, Object> link = link(DateTimeFormatter.ofPattern("EEEE d MMMM", config.site().locale()).format(date),
+                urls.calendarDay(date));
+        link.put("iso", date.toString());
+        return link;
+    }
+
+    private static final java.util.regex.Pattern TAG = java.util.regex.Pattern.compile("<[^>]*>");
+    private static final java.util.regex.Pattern SPACE = java.util.regex.Pattern.compile("\\s+");
+
+    /** The opening words of a day's first entry as plain text (escaped later by Pebble). */
+    static String snippet(ResolvedFragment resolved) {
+        String text = resolved.fragment().text() == null ? "" : resolved.fragment().text();
+        // Drop script/style bodies entirely; the text is escaped again when rendered.
+        text = text.replaceAll("(?is)<(script|style)\\b.*?</\\1\\s*>", "");
+        text = TAG.matcher(text.replaceAll("(?i)<br\\s*/?>|</p>", " ")).replaceAll("");
+        text = text.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">")
+                .replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&");
+        text = SPACE.matcher(text).replaceAll(" ").strip();
+        if (text.isEmpty()) {
+            text = resolved.image().map(ImageItem::caption).filter(caption -> caption != null && !caption.isBlank())
+                    .orElse(resolved.fragment().effectiveType() == FragmentType.IMAGE ? "Image" : "");
+        }
+        return text.length() > 140 ? text.substring(0, 140).strip() + "…" : text;
     }
 
     private void renderAnnualSection(Context ctx, FragmentPlacement placement, boolean head) {

@@ -53,22 +53,6 @@ document.documentElement.classList.add('js');
     const reader = document.querySelector('[data-month-reader]');
     if (!reader) return;
 
-    const transcript = reader.querySelector('.month-transcript');
-    const isFullMonthView = transcript?.dataset.calendarMonthView === 'true';
-    // Page Up/Down should move only the month transcript, never the heading
-    // or the source image. Native scrolling remains available inside the list.
-    window.addEventListener('keydown', event => {
-      if (!transcript || !window.matchMedia('(min-width: 48.001rem)').matches ||
-          event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
-          (event.key !== 'PageDown' && event.key !== 'PageUp')) return;
-      const active = document.activeElement;
-      if (active?.closest('input, textarea, select, [contenteditable="true"], [data-viewer]')) return;
-      if (active === transcript || transcript.contains(active)) return; // native transcript scrolling
-      event.preventDefault();
-      transcript.scrollBy({ top: (event.key === 'PageDown' ? 1 : -1) * transcript.clientHeight * .9,
-                            behavior: 'instant' });
-    });
-
     const viewer = reader.querySelector('[data-viewer]');
     const surface = viewer.querySelector('[data-viewer-surface]');
     const svg = viewer.querySelector('[data-viewer-svg]');
@@ -79,8 +63,8 @@ document.documentElement.classList.add('js');
     const maskOthers = viewer.querySelector('[data-viewer-mask-others]');
     const dimming = viewer.querySelector('[data-viewer-dimming]');
     const marqueeTargets = viewer.querySelector('[data-viewer-marquee-targets]');
-    const pageName = viewer.querySelector('[data-page-name]');
-    const diaryName = viewer.querySelector('[data-diary-name]');
+    const pageName = reader.querySelector('[data-page-name]');
+    const diaryName = reader.querySelector('[data-diary-name]');
     const svgPageName = viewer.querySelector('[data-svg-page-name]');
     const message = viewer.querySelector('[data-viewer-message]');
     const fragments = Array.from(reader.querySelectorAll('[data-reader-fragment]'));
@@ -88,9 +72,112 @@ document.documentElement.classList.add('js');
     const expandButton = viewer.querySelector('[data-viewer-expand]');
     const previousSlot = viewer.querySelector('[data-previous-slot]');
     const nextSlot = viewer.querySelector('[data-next-slot]');
-    const fitSelectionButton = viewer.querySelector('[data-viewer-action="fit-selection"]');
-    const displayButton = viewer.querySelector('[data-viewer-action="toggle-display"]');
+    const fitSelectionButton = reader.querySelector('[data-viewer-action="fit-selection"]');
+    const displayButton = reader.querySelector('[data-viewer-action="toggle-display"]');
     const pointers = new Map();
+    // 0085-FEAT: panels (pager below the wide limit, columns above).
+    const panelsBox = reader.querySelector('[data-reader-panels]');
+    const panels = Array.from(reader.querySelectorAll('[data-panel]'));
+    const tabs = Array.from(reader.querySelectorAll('[data-panel-tab]'));
+    const dots = Array.from(reader.querySelectorAll('[data-dot]'));
+    const menu = reader.querySelector('[data-reader-menu]');
+    const wideQuery = window.matchMedia('(min-width: 68.75rem)');
+    const shortQuery = window.matchMedia('(max-width: 68.6875rem) and (max-height: 30rem)');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const isPager = () => !wideQuery.matches;
+    const panelIndex = (name) => panels.findIndex(item => item.dataset.panel === name);
+    let currentPanel = Math.max(0, panelIndex('entry'));
+    let gesture = null;
+    let chromeTimer = null;
+    let pendingTap = null;
+    let lastTap = null;
+    const markPanel = (index) => {
+      currentPanel = index;
+      const name = panels[index]?.dataset.panel;
+      tabs.forEach(tab => {
+        if (tab.dataset.panelTab === name) tab.setAttribute('aria-current', 'true');
+        else tab.removeAttribute('aria-current');
+      });
+      dots.forEach(dot => dot.classList.toggle('is-current', dot.dataset.dot === name));
+    };
+    const showPanel = (index, smooth) => {
+      const target = clamp(index, 0, panels.length - 1);
+      markPanel(target);
+      if (!isPager() || !panelsBox) return;
+      panelsBox.scrollTo({ left: target * panelsBox.clientWidth,
+                           behavior: smooth && !reducedMotion.matches ? 'smooth' : 'instant' });
+    };
+    const cancelSwipe = () => {
+      if (gesture?.mode === 'swipe') {
+        panelsBox.style.scrollSnapType = '';
+        showPanel(currentPanel, true);
+      }
+      gesture = null;
+    };
+    const showChrome = () => {
+      reader.classList.add('is-chrome-visible');
+      window.clearTimeout(chromeTimer);
+      chromeTimer = window.setTimeout(() => {
+        if (!menu?.open) reader.classList.remove('is-chrome-visible');
+      }, 4000);
+    };
+    const toggleChrome = () => {
+      if (!shortQuery.matches) return;
+      if (reader.classList.contains('is-chrome-visible') && !menu?.open) {
+        window.clearTimeout(chromeTimer);
+        reader.classList.remove('is-chrome-visible');
+      } else {
+        showChrome();
+      }
+    };
+    // A single tap on the image shows or hides the bar (short screens); a
+    // double tap switches between the whole page and a closer view.
+    const handleSourceTap = (x, y, time) => {
+      if (lastTap && time - lastTap.time < 300 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
+        window.clearTimeout(pendingTap);
+        lastTap = null;
+        const fitted = view.width >= page.width * 0.998 && view.height >= page.height * 0.998;
+        if (fitted) zoomAt(x, y, 0.4); else fitPage();
+        return;
+      }
+      lastTap = { x, y, time };
+      window.clearTimeout(pendingTap);
+      pendingTap = window.setTimeout(() => { lastTap = null; toggleChrome(); }, 300);
+    };
+    const keepViewOnPage = () => {
+      if (view.width < page.width) view.x = clamp(view.x, 0, page.width - view.width);
+      if (view.height < page.height) view.y = clamp(view.y, 0, page.height - view.height);
+    };
+    if (panelsBox) {
+      tabs.forEach(tab => tab.addEventListener('click', event => {
+        event.preventDefault();
+        showPanel(panelIndex(tab.dataset.panelTab), true);
+      }));
+      panelsBox.addEventListener('scroll', () => {
+        if (!isPager() || gesture?.mode === 'swipe' || panelsBox.clientWidth === 0) return;
+        const index = Math.round(panelsBox.scrollLeft / panelsBox.clientWidth);
+        if (index !== currentPanel) markPanel(clamp(index, 0, panels.length - 1));
+      }, { passive: true });
+      // Keep the same panel in view when the screen rotates or the window is resized.
+      if ('ResizeObserver' in window) new ResizeObserver(() => {
+        if (isPager()) panelsBox.scrollLeft = currentPanel * panelsBox.clientWidth;
+      }).observe(panelsBox);
+      // Taps outside the image (Entry, Month) also show or hide the bar on short screens.
+      let tapStart = null;
+      panelsBox.addEventListener('pointerdown', event => {
+        tapStart = surface.contains(event.target) ? null : { x: event.clientX, y: event.clientY, time: event.timeStamp };
+      });
+      panelsBox.addEventListener('pointerup', event => {
+        if (!tapStart || event.target.closest('a, button, summary, input, select')) return;
+        if (Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y) < 10
+            && event.timeStamp - tapStart.time < 300) toggleChrome();
+        tapStart = null;
+      });
+    }
+    if (menu) menu.addEventListener('toggle', () => {
+      if (menu.open) { reader.classList.add('is-chrome-visible'); window.clearTimeout(chromeTimer); }
+      else if (shortQuery.matches) showChrome();
+    });
     let page = { width: 1, height: 1 };
     let view = { x: 0, y: 0, width: 1, height: 1 };
     let selectedIndex = Math.max(0, fragments.findIndex(item => item.classList.contains('is-selected')));
@@ -257,6 +344,7 @@ document.documentElement.classList.add('js');
     };
 
     const setNavigationLink = (slot, index, label, attribute) => {
+      if (!slot) return;
       slot.replaceChildren();
       const local = index >= 0 && index < fragments.length;
       const current = metadata(fragments[selectedIndex]);
@@ -269,16 +357,50 @@ document.documentElement.classList.add('js');
       if (local) link.addEventListener('click', event => {
         event.preventDefault();
         selectFragment(index, true);
-        fragments[index].scrollIntoView({ block: 'center' });
+        scrollEntryTo(fragments[index]);
         fragments[index].querySelector('[data-fragment-selector]')?.focus({ preventScroll: true });
       });
       slot.append(link);
     };
 
+    // 0085-FEAT: scroll only the Entry panel; scrollIntoView would also move the pager.
+    const scrollEntryTo = (element) => {
+      const entryPanel = element.closest('[data-panel]');
+      if (!entryPanel) return;
+      const offset = element.getBoundingClientRect().top - entryPanel.getBoundingClientRect().top;
+      entryPanel.scrollTop += offset - entryPanel.clientHeight / 3;
+    };
+
     const selectFromMarquee = (index) => {
       selectFragment(index, true);
-      fragments[index].scrollIntoView({ block: 'center' });
+      scrollEntryTo(fragments[index]);
       surface.focus({ preventScroll: true });
+    };
+
+    // 0085-FEAT: the region of another entry on the current page under a point,
+    // whether or not "Show all" is on. The smallest region wins where they overlap.
+    const regionAt = (clientX, clientY) => {
+      const selectedData = metadata(fragments[selectedIndex]);
+      const point = sourcePoint(clientX, clientY);
+      let best = null;
+      pageMarquees.forEach(region => {
+        if (region.dataset.pageId !== selectedData.pageId ||
+            (selectedData.hasMarquee && region.dataset.pageMarquee === selectedData.id)) return;
+        const x = Number(region.dataset.marqueeX);
+        const y = Number(region.dataset.marqueeY);
+        const width = Number(region.dataset.marqueeWidth);
+        const height = Number(region.dataset.marqueeHeight);
+        if (!(width > 0 && height > 0)) return;
+        if (point.x < x || point.x > x + width || point.y < y || point.y > y + height) return;
+        if (!best || width * height < best.area) best = { region, area: width * height };
+      });
+      return best ? best.region : null;
+    };
+    const selectRegion = (region) => {
+      const localIndex = fragments.findIndex(fragment =>
+        fragment.dataset.readerFragment === region.dataset.pageMarquee);
+      if (localIndex >= 0) selectFromMarquee(localIndex);
+      else window.location.assign(region.dataset.fragmentUrl);
     };
 
     const renderMarqueeTargets = (selectedData) => {
@@ -310,17 +432,9 @@ document.documentElement.classList.add('js');
         target.setAttribute('role', 'link');
         target.setAttribute('tabindex', '0');
         target.setAttribute('aria-label', 'Open another transcribed passage');
-        const selectTarget = () => {
-          const localIndex = fragments.findIndex(fragment =>
-            fragment.dataset.readerFragment === region.dataset.pageMarquee);
-          if (localIndex >= 0) selectFromMarquee(localIndex);
-          else window.location.assign(region.dataset.fragmentUrl);
-        };
-        target.addEventListener('pointerdown', event => event.stopPropagation());
-        target.addEventListener('click', event => {
-          event.stopPropagation();
-          selectTarget();
-        });
+        // Pointer taps are handled by the surface (regionAt), so a pan or swipe
+        // may start on a region; the keyboard still activates it here.
+        const selectTarget = () => selectRegion(region);
         target.addEventListener('keydown', event => {
           if (event.key !== 'Enter' && event.key !== ' ') return;
           event.preventDefault();
@@ -358,18 +472,8 @@ document.documentElement.classList.add('js');
 
     const selectFragment = (index, addHistory) => {
       if (index < 0 || index >= fragments.length) return;
-      // A month or different historical day must become a normal canonical
-      // navigation; history must never point to entries absent from this DOM.
-      const target = metadata(fragments[index]);
-      const currentDay = window.location.pathname.match(/\/\d{4}\/\d{2}\/\d{2}(?:\/\d+)?$/)?.[0];
-      const targetDay = new URL(target.url, window.location.origin).pathname.match(/\/\d{4}\/\d{2}\/\d{2}/)?.[0];
-      // In the full-month view selecting a transcription only changes the
-      // source scan and selected marquee. The explicit Open entry link is the
-      // sole action that switches to a dated/individual-entry URL.
-      if (addHistory && !isFullMonthView && (!currentDay || !currentDay.startsWith(targetDay))) {
-        window.location.assign(target.url);
-        return;
-      }
+      // 0085-FEAT: the Entry panel holds exactly one historical day, so every
+      // fragment in this DOM can be selected in place.
       const previousData = selectedIndex >= 0 && selectedIndex < fragments.length
         ? metadata(fragments[selectedIndex])
         : null;
@@ -412,7 +516,7 @@ document.documentElement.classList.add('js');
 
       setNavigationLink(previousSlot, index - 1, '← Previous fragment', 'data-previous-fragment');
       setNavigationLink(nextSlot, index + 1, 'Next fragment →', 'data-next-fragment');
-      if (addHistory && !isFullMonthView) window.history.pushState({ fragmentId: data.id }, '', data.url);
+      if (addHistory) window.history.pushState({ fragmentId: data.id }, '', data.url);
     };
 
     fragments.forEach((fragment, index) => {
@@ -428,7 +532,7 @@ document.documentElement.classList.add('js');
       });
     });
 
-    viewer.querySelectorAll('[data-viewer-action]').forEach(button => {
+    reader.querySelectorAll('[data-viewer-action]').forEach(button => {
       button.addEventListener('click', () => {
         const bounds = surface.getBoundingClientRect();
         const centreX = bounds.left + bounds.width / 2;
@@ -449,7 +553,10 @@ document.documentElement.classList.add('js');
           // Show all mode; retain the selected focus outline in both modes.
           if (effectiveShowAllMarquees(data)) fitPage();
         }
-        surface.focus();
+        // 0085-FEAT: viewer actions live in the menu; show their effect.
+        if (menu) menu.open = false;
+        showPanel(panelIndex('source'), true);
+        surface.focus({ preventScroll: true });
       });
     });
 
@@ -460,22 +567,56 @@ document.documentElement.classList.add('js');
     }, { passive: false });
 
     surface.addEventListener('pointerdown', event => {
-      surface.focus();
+      surface.focus({ preventScroll: true });
       surface.setPointerCapture(event.pointerId);
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       previousPointer = { x: event.clientX, y: event.clientY };
       previousPinch = null;
+      // 0085-FEAT G1 (Photos-style): in the pager a horizontal swipe on the
+      // image changes panel when the image is fitted, or when it is zoomed and
+      // already at the edge the finger is moving away from; otherwise it pans.
+      // A touch that hardly moves is a tap (see finishPointer), in every layout.
+      if (pointers.size === 1) {
+        const pager = isPager();
+        gesture = { mode: 'undecided', startX: event.clientX, startY: event.clientY, startTime: event.timeStamp,
+                    startScroll: panelsBox ? panelsBox.scrollLeft : 0, lastX: event.clientX, lastTime: event.timeStamp,
+                    velocity: 0,
+                    atLeft: pager && view.x <= page.width * 0.002,
+                    atRight: pager && view.x + view.width >= page.width * 0.998 };
+      } else {
+        cancelSwipe();
+      }
     });
     surface.addEventListener('pointermove', event => {
       if (!pointers.has(event.pointerId)) return;
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       const values = Array.from(pointers.values());
+      if (values.length === 1 && gesture) {
+        const dx = event.clientX - gesture.startX;
+        const dy = event.clientY - gesture.startY;
+        if (gesture.mode === 'undecided' && Math.max(Math.abs(dx), Math.abs(dy)) > 8) {
+          const horizontal = Math.abs(dx) > Math.abs(dy);
+          gesture.mode = horizontal && ((dx > 0 && gesture.atLeft) || (dx < 0 && gesture.atRight)) ? 'swipe' : 'pan';
+          if (gesture.mode === 'swipe') panelsBox.style.scrollSnapType = 'none';
+        }
+        if (gesture.mode === 'swipe') {
+          const elapsed = Math.max(1, event.timeStamp - gesture.lastTime);
+          gesture.velocity = (event.clientX - gesture.lastX) / elapsed;
+          gesture.lastX = event.clientX;
+          gesture.lastTime = event.timeStamp;
+          panelsBox.scrollLeft = gesture.startScroll - dx;
+          previousPointer = { x: event.clientX, y: event.clientY };
+          return;
+        }
+        if (gesture.mode === 'undecided') return;
+      }
       if (values.length === 1 && previousPointer) {
         const previousSourcePoint = sourcePoint(previousPointer.x, previousPointer.y);
         const currentSourcePoint = sourcePoint(event.clientX, event.clientY);
         view.x -= currentSourcePoint.x - previousSourcePoint.x;
         view.y -= currentSourcePoint.y - previousSourcePoint.y;
         previousPointer = { x: event.clientX, y: event.clientY };
+        if (isPager()) keepViewOnPage();
         updateViewBox();
       } else if (values.length === 2) {
         const distance = Math.hypot(values[1].x - values[0].x, values[1].y - values[0].y);
@@ -490,11 +631,36 @@ document.documentElement.classList.add('js');
       previousPinch = null;
       const remaining = Array.from(pointers.values())[0];
       previousPointer = remaining || null;
+      if (pointers.size === 0 && gesture) {
+        const finished = gesture;
+        gesture = null;
+        if (finished.mode === 'swipe') {
+          const dx = event.clientX - finished.startX;
+          const width = panelsBox.clientWidth;
+          let step = 0;
+          if (dx < -width * 0.2 || finished.velocity < -0.5) step = 1;
+          else if (dx > width * 0.2 || finished.velocity > 0.5) step = -1;
+          showPanel(currentPanel + step, true);
+          window.setTimeout(() => { panelsBox.style.scrollSnapType = ''; }, 400);
+        } else if (finished.mode === 'undecided' && event.type === 'pointerup'
+                   && event.timeStamp - finished.startTime < 500) {
+          // 0085-FEAT: a tap inside another entry's region selects that entry
+          // (shown or dimmed); a tap anywhere else is a bar / double-tap tap.
+          const region = regionAt(event.clientX, event.clientY);
+          if (region) {
+            window.clearTimeout(pendingTap);
+            lastTap = null;
+            selectRegion(region);
+          } else {
+            handleSourceTap(event.clientX, event.clientY, event.timeStamp);
+          }
+        }
+      }
     };
     surface.addEventListener('pointerup', finishPointer);
     surface.addEventListener('pointercancel', finishPointer);
 
-    expandButton.addEventListener('click', () => {
+    if (expandButton) expandButton.addEventListener('click', () => {
       const expanded = !viewer.classList.contains('is-expanded');
       viewer.classList.toggle('is-expanded', expanded);
       expandButton.setAttribute('aria-expanded', String(expanded));
@@ -504,7 +670,7 @@ document.documentElement.classList.add('js');
     });
 
     window.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && viewer.classList.contains('is-expanded')) expandButton.click();
+      if (event.key === 'Escape' && expandButton && viewer.classList.contains('is-expanded')) expandButton.click();
     });
     window.addEventListener('popstate', () => {
       const fragmentId = window.location.pathname.match(/\/(\d+)\/(\d{2})\/(\d{2})\/(\d+)$/)?.[4]
@@ -516,6 +682,13 @@ document.documentElement.classList.add('js');
     if ('ResizeObserver' in window) new ResizeObserver(() => updateViewBox()).observe(surface);
     selectFragment(selectedIndex, false);
     fitPage();
+    showPanel(currentPanel, false);
+    const monthPanel = panels[panelIndex('month')];
+    const currentDay = monthPanel?.querySelector('.month-day.is-current');
+    if (monthPanel && currentDay) {
+      const offset = currentDay.getBoundingClientRect().top - monthPanel.getBoundingClientRect().top;
+      monthPanel.scrollTop = Math.max(0, offset - monthPanel.clientHeight / 3);
+    }
 
   };
 
@@ -552,6 +725,13 @@ document.documentElement.classList.add('js');
     window.addEventListener('hashchange', restoreFromLocation);
     restoreFromLocation();
   };
+
+  // 0085-FEAT: an open menu closes when the user taps or clicks elsewhere.
+  document.addEventListener('pointerdown', event => {
+    document.querySelectorAll('details.menu[open]').forEach(menu => {
+      if (!menu.contains(event.target)) menu.open = false;
+    });
+  });
 
   initialiseCatalogueMedia();
   initialiseMonthReader();

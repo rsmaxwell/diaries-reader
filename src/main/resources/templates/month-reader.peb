@@ -1,142 +1,152 @@
 {% extends "layouts/base.peb" %}
+{# 0085-FEAT: one page, three panels (Source, Entry, Month). CSS shows them one at a
+   time (pager) when narrow and as three columns when wide; the JS adds swiping. #}
+{% block bodyClass %}reader-page{% endblock %}
+{% block mainClass %}reader-shell{% endblock %}
+{% block header %}{% endblock %}
+{% block footer %}{% endblock %}
 {% block content %}
-<nav class="breadcrumbs" aria-label="Breadcrumb">
-  <a href="{{ yearsUrl }}">Calendar years</a> / <a href="{{ calendarYearUrl }}">{{ historicalYear }}</a>
-</nav>
-<header class="month-heading">
-  <div>
-    <h1>{{ month.label }}</h1>
-  </div>
-</header>
-<nav class="month-navigation" aria-label="Adjacent published months">
-  <span>{% if hasPreviousMonth %}<a rel="prev" href="{{ previousMonth.url }}">← {{ previousMonth.label }}</a>{% endif %}</span>
-  {% if historicalDayView %}<a href="{{ calendarMonthUrl }}" class="month-return-link">← Back to full month</a>{% else %}<a href="{{ calendarYearUrl }}">Calendar year</a>{% endif %}
-  <span>{% if hasNextMonth %}<a rel="next" href="{{ nextMonth.url }}">{{ nextMonth.label }} →</a>{% endif %}</span>
-</nav>
-<div class="month-reader" data-month-reader>
-  <aside class="reader-viewer is-focus-mode{% if viewer.hasMarquee %} has-selection{% endif %}" data-viewer>
-    <div class="viewer-heading">
-      <div><h2 data-diary-name>{{ viewer.diaryName }}</h2><h2 data-page-name>{{ viewer.pageName }}</h2></div>
-      <button class="viewer-expand" type="button" data-viewer-expand aria-expanded="false">Expand image</button>
-    </div>
-    <div class="viewer-controls" role="group" aria-label="Image viewer controls">
-      <button type="button" data-viewer-action="zoom-out" aria-label="Zoom out">−</button>
-      <button type="button" data-viewer-action="zoom-in" aria-label="Zoom in">+</button>
-      <button type="button" data-viewer-action="fit-page">Fit page</button>
-      <button type="button" data-viewer-action="fit-selection"{% if not viewer.hasMarquee %} disabled{% endif %}>Fit selection</button>
-      <button type="button" data-viewer-action="toggle-display"
-              aria-label="Show all source regions on this page" aria-pressed="false">Show all</button>
-    </div>
-    <div data-page-marquee-catalogue hidden>
-      {% for region in pageMarquees %}
-      <span data-page-marquee="{{ region.id }}" data-page-id="{{ region.pageId }}"
-            data-marquee-x="{{ region.x }}" data-marquee-y="{{ region.y }}"
-            data-marquee-width="{{ region.width }}" data-marquee-height="{{ region.height }}"
-            data-fragment-url="{{ region.url }}"></span>
-      {% endfor %}
-    </div>
-    <div class="viewer-surface" data-viewer-surface tabindex="0"
-         aria-label="Zoomable original diary page. Use pointer gestures or the controls above.">
-      <svg data-viewer-svg viewBox="0 0 {{ viewer.pageWidth }} {{ viewer.pageHeight }}"
-           role="img" aria-labelledby="viewer-title viewer-description">
-        <title id="viewer-title">Original page <tspan data-svg-page-name>{{ viewer.pageName }}</tspan></title>
-        <desc id="viewer-description">The scanned diary page with the current passage in focus. Show all reveals other passages faintly.</desc>
-        <defs>
-          {# Cover the dimming rectangle, independent of the zoomed viewBox; keep the cutout in page coordinates. #}
-          <mask id="viewer-selection-mask" maskUnits="objectBoundingBox" maskContentUnits="userSpaceOnUse"
-                x="0" y="0" width="1" height="1">
-            <rect data-viewer-mask-base x="0" y="0" width="{{ viewer.pageWidth }}" height="{{ viewer.pageHeight }}" fill="white"></rect>
-            <rect data-viewer-mask-selection x="{{ viewer.x }}" y="{{ viewer.y }}"
-                  width="{{ viewer.width }}" height="{{ viewer.height }}" fill="black"></rect>
-            <g data-viewer-mask-others></g>
-          </mask>
-        </defs>
-        <image data-viewer-image href="{{ viewer.pageImageUrl }}" width="{{ viewer.pageWidth }}" height="{{ viewer.pageHeight }}"></image>
-        <rect data-viewer-dimming class="viewer-dimming" x="0" y="0"
-              width="{{ viewer.pageWidth }}" height="{{ viewer.pageHeight }}"
-              mask="url(#viewer-selection-mask)"></rect>
-        <g data-viewer-marquee-targets aria-label="Other transcribed passages on this page"></g>
-        <rect data-viewer-marquee class="marquee{% if not viewer.hasMarquee %} is-unavailable{% endif %}"
-              x="{{ viewer.x }}" y="{{ viewer.y }}" width="{{ viewer.width }}" height="{{ viewer.height }}"></rect>
-      </svg>
-      <p class="viewer-loading" data-viewer-message role="status" aria-live="polite"></p>
-    </div>
-    <nav class="fragment-navigation" aria-label="Adjacent fragments">
-      <span data-previous-slot>{% if hasPreviousFragment %}<a href="{{ previousFragment.url }}" data-previous-fragment>← Previous fragment</a>{% endif %}</span>
-      <span data-next-slot>{% if hasNextFragment %}<a href="{{ nextFragment.url }}" data-next-fragment>Next fragment →</a>{% endif %}</span>
-    </nav>
-  </aside>
-  <div class="month-transcript" data-calendar-month-view="{% if historicalDayView %}false{% else %}true{% endif %}" tabindex="0" role="region" aria-label="Scrollable diary transcriptions for {{ month.label }}">
-    {% if annualPreamble is not empty %}
-    <section class="annual-editorial" aria-label="Year introduction">
-      {% for fragment in annualPreamble %}
-      <article class="reader-fragment annual-editorial__fragment" id="fragment-{{ fragment.id }}">
-        <div class="fragment__content">{{ fragment.html | raw }}</div>
-        {% if fragment.mediaUrl %}
-        <figure class="fragment-media">
-          {% if fragment.imageLinkUrl %}<a href="{{ fragment.imageLinkUrl }}">{% endif %}
-          <img src="{{ fragment.mediaUrl }}" alt="{{ fragment.mediaAltText }}" loading="lazy" decoding="async">
-          {% if fragment.imageLinkUrl %}</a>{% endif %}
-          {% if fragment.mediaCaption %}<figcaption>{{ fragment.mediaCaption }}</figcaption>{% endif %}
-        </figure>
-        {% endif %}
-      </article>
-      {% endfor %}
-    </section>
-    {% endif %}
-    {% for day in days %}
-    <section class="transcript-day" id="{{ day.anchor }}">
-      <h3><a href="{{ day.url }}"><time datetime="{{ day.iso }}">{{ day.date }}</time></a></h3>
-      {% for fragment in day.fragments %}
-      <article class="reader-fragment{% if fragment.selected %} is-selected{% endif %}"
-               id="{{ fragment.anchor }}" data-reader-fragment="{{ fragment.id }}"
-               data-page-id="{{ fragment.pageId }}" data-page-name="{{ fragment.pageName }}" data-diary-name="{{ fragment.diaryName }}"
-               data-image-url="{{ fragment.pageImageUrl }}" data-page-width="{{ fragment.pageWidth }}"
-               data-page-height="{{ fragment.pageHeight }}" data-has-marquee="{{ fragment.hasMarquee }}"
-               data-marquee-x="{{ fragment.x }}" data-marquee-y="{{ fragment.y }}"
-               data-marquee-width="{{ fragment.width }}" data-marquee-height="{{ fragment.height }}"
-               data-fragment-url="{{ fragment.url }}" data-previous-url="{{ fragment.previousUrl }}"
-               data-next-url="{{ fragment.nextUrl }}" data-fragment-type="{{ fragment.fragmentType }}"
-               data-media-state="{{ fragment.mediaState }}"{% if fragment.selected %} aria-current="true"{% endif %}>
-        <div class="fragment__content" data-fragment-selector="{{ fragment.id }}" role="button" tabindex="0"
-             aria-pressed="{% if fragment.selected %}true{% else %}false{% endif %}">
-          <span class="visually-hidden">{% if fragment.hasMarquee %}Show the corresponding region on the original source. {% else %}Show the corresponding original source page. {% endif %}</span>{{ fragment.html | raw }}
+<div class="reader" data-month-reader>
+  <header class="reader-bar" data-reader-bar>
+    <div class="reader-bar__line">
+      <h1 class="reader-bar__date">{{ entryDay.label }}</h1>
+      <details class="menu" data-reader-menu>
+        <summary class="menu__button" aria-label="Menu">{% include "partials/menu-icon.peb" %}</summary>
+        <div class="menu__panel">
+          <p class="menu__heading">Go to</p>
+          <nav class="menu__links" aria-label="Calendar">
+            <a href="{{ yearsUrl }}">Calendar years</a>
+            <a href="{{ calendarYearUrl }}">{{ historicalYear }}</a>
+            <a href="{{ calendarMonthUrl }}">{{ monthName }}</a>
+          </nav>
+          <nav class="menu__pair" aria-label="Adjacent published months">
+            {% if hasPreviousMonth %}<a rel="prev" href="{{ previousMonth.url }}">← {{ previousMonth.label }}</a>{% else %}<span></span>{% endif %}
+            {% if hasNextMonth %}<a rel="next" href="{{ nextMonth.url }}">{{ nextMonth.label }} →</a>{% else %}<span></span>{% endif %}
+          </nav>
+          <p class="menu__heading">Source page</p>
+          <p class="menu__source"><span data-diary-name>{{ viewer.diaryName }}</span><br><span data-page-name>{{ viewer.pageName }}</span></p>
+          <div class="menu__buttons" role="group" aria-label="Image viewer controls">
+            <button type="button" data-viewer-action="fit-page">Fit page</button>
+            <button type="button" data-viewer-action="fit-selection"{% if not viewer.hasMarquee %} disabled{% endif %}>Fit selection</button>
+            <button type="button" data-viewer-action="toggle-display"
+                    aria-label="Show all source regions on this page" aria-pressed="false">Show all</button>
+            <button type="button" data-viewer-action="zoom-out" aria-label="Zoom out">−</button>
+            <button type="button" data-viewer-action="zoom-in" aria-label="Zoom in">+</button>
+          </div>
+          {% include "partials/primary-nav.peb" %}
+          <p class="menu__version">Read-only diary archive · version {{ version }}</p>
         </div>
-        {% if not historicalFragmentView %}<p class="fragment-view-link"><a href="{{ fragment.url }}" aria-label="Open entry {{ fragment.id }} in its individual view">Open entry ↗</a></p>{% endif %}
-        {% if fragment.mediaUrl %}
-        <figure class="fragment-media" data-fragment-media="{{ fragment.id }}">
-          {% if fragment.imageLinkUrl %}<a class="fragment-media__link" href="{{ fragment.imageLinkUrl }}"
-             aria-label="Open linked image destination">{% endif %}
-          <img class="fragment-media__image" src="{{ fragment.mediaUrl }}" alt="{{ fragment.mediaAltText }}"
-               width="{{ fragment.mediaWidth }}" height="{{ fragment.mediaHeight }}" loading="lazy" decoding="async">
-          {% if fragment.imageLinkUrl %}</a>{% endif %}
-          {% if fragment.mediaCaption %}<figcaption class="fragment-media__caption">{{ fragment.mediaCaption }}</figcaption>{% endif %}
-          <p class="fragment-media__fallback"><a href="{{ fragment.mediaUrl }}">Open image directly</a></p>
-        </figure>
-        {% else %}
-          {% if fragment.mediaUnavailableText %}<p class="fragment-media__status" data-media-state="{{ fragment.mediaState }}">{{ fragment.mediaUnavailableText }}</p>{% endif %}
-        {% endif %}
-      </article>
-      {% endfor %}
+      </details>
+    </div>
+    <nav class="reader-tabs" aria-label="Panels">
+      <a class="reader-tab" href="#panel-source" data-panel-tab="source">Source</a>
+      <a class="reader-tab" href="#panel-entry" data-panel-tab="entry" aria-current="true">Entry</a>
+      <a class="reader-tab" href="#panel-month" data-panel-tab="month">Month</a>
+    </nav>
+  </header>
+
+  <div class="reader-panels" data-reader-panels>
+    <section class="reader-panel reader-panel--source" id="panel-source" data-panel="source" aria-label="Source page">
+      <div class="reader-viewer is-focus-mode{% if viewer.hasMarquee %} has-selection{% endif %}" data-viewer>
+        <div data-page-marquee-catalogue hidden>
+          {% for region in pageMarquees %}
+          <span data-page-marquee="{{ region.id }}" data-page-id="{{ region.pageId }}"
+                data-marquee-x="{{ region.x }}" data-marquee-y="{{ region.y }}"
+                data-marquee-width="{{ region.width }}" data-marquee-height="{{ region.height }}"
+                data-fragment-url="{{ region.url }}"></span>
+          {% endfor %}
+        </div>
+        <div class="viewer-surface" data-viewer-surface tabindex="0"
+             aria-label="Zoomable original diary page. Drag to move, pinch or use the menu to zoom.">
+          <svg data-viewer-svg viewBox="0 0 {{ viewer.pageWidth }} {{ viewer.pageHeight }}"
+               preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="viewer-title viewer-description">
+            <title id="viewer-title">Original page <tspan data-svg-page-name>{{ viewer.pageName }}</tspan></title>
+            <desc id="viewer-description">The scanned diary page with the current passage in focus. Show all reveals other passages faintly.</desc>
+            <defs>
+              {# Cover the dimming rectangle, independent of the zoomed viewBox; keep the cutout in page coordinates. #}
+              <mask id="viewer-selection-mask" maskUnits="objectBoundingBox" maskContentUnits="userSpaceOnUse"
+                    x="0" y="0" width="1" height="1">
+                <rect data-viewer-mask-base x="0" y="0" width="{{ viewer.pageWidth }}" height="{{ viewer.pageHeight }}" fill="white"></rect>
+                <rect data-viewer-mask-selection x="{{ viewer.x }}" y="{{ viewer.y }}"
+                      width="{{ viewer.width }}" height="{{ viewer.height }}" fill="black"></rect>
+                <g data-viewer-mask-others></g>
+              </mask>
+            </defs>
+            <image data-viewer-image href="{{ viewer.pageImageUrl }}" width="{{ viewer.pageWidth }}" height="{{ viewer.pageHeight }}"></image>
+            <rect data-viewer-dimming class="viewer-dimming" x="0" y="0"
+                  width="{{ viewer.pageWidth }}" height="{{ viewer.pageHeight }}"
+                  mask="url(#viewer-selection-mask)"></rect>
+            <g data-viewer-marquee-targets aria-label="Other transcribed passages on this page"></g>
+            <rect data-viewer-marquee class="marquee{% if not viewer.hasMarquee %} is-unavailable{% endif %}"
+                  x="{{ viewer.x }}" y="{{ viewer.y }}" width="{{ viewer.width }}" height="{{ viewer.height }}"></rect>
+          </svg>
+          <p class="viewer-loading" data-viewer-message role="status" aria-live="polite"></p>
+        </div>
+      </div>
     </section>
-    {% endfor %}
-    {% if annualEpilogue is not empty %}
-    <section class="annual-editorial" aria-label="Year conclusion">
-      {% for fragment in annualEpilogue %}
-      <article class="reader-fragment annual-editorial__fragment" id="fragment-{{ fragment.id }}">
-        <div class="fragment__content">{{ fragment.html | raw }}</div>
-        {% if fragment.mediaUrl %}
-        <figure class="fragment-media">
-          {% if fragment.imageLinkUrl %}<a href="{{ fragment.imageLinkUrl }}">{% endif %}
-          <img src="{{ fragment.mediaUrl }}" alt="{{ fragment.mediaAltText }}" loading="lazy" decoding="async">
-          {% if fragment.imageLinkUrl %}</a>{% endif %}
-          {% if fragment.mediaCaption %}<figcaption>{{ fragment.mediaCaption }}</figcaption>{% endif %}
-        </figure>
-        {% endif %}
-      </article>
-      {% endfor %}
+
+    <section class="reader-panel reader-panel--entry" id="panel-entry" data-panel="entry" aria-labelledby="entry-heading">
+      <div class="entry">
+        <h2 class="entry__heading" id="entry-heading"><time datetime="{{ entryDay.iso }}">{{ entryDay.label }}</time></h2>
+        <div class="month-transcript" data-calendar-month-view="false" role="region" aria-label="Diary transcriptions for {{ entryDay.label }}">
+          {% for day in days %}
+          {% for fragment in day.fragments %}
+          <article class="reader-fragment{% if fragment.selected %} is-selected{% endif %}"
+                   id="{{ fragment.anchor }}" data-reader-fragment="{{ fragment.id }}"
+                   data-page-id="{{ fragment.pageId }}" data-page-name="{{ fragment.pageName }}" data-diary-name="{{ fragment.diaryName }}"
+                   data-image-url="{{ fragment.pageImageUrl }}" data-page-width="{{ fragment.pageWidth }}"
+                   data-page-height="{{ fragment.pageHeight }}" data-has-marquee="{{ fragment.hasMarquee }}"
+                   data-marquee-x="{{ fragment.x }}" data-marquee-y="{{ fragment.y }}"
+                   data-marquee-width="{{ fragment.width }}" data-marquee-height="{{ fragment.height }}"
+                   data-fragment-url="{{ fragment.url }}" data-previous-url="{{ fragment.previousUrl }}"
+                   data-next-url="{{ fragment.nextUrl }}" data-fragment-type="{{ fragment.fragmentType }}"
+                   data-media-state="{{ fragment.mediaState }}"{% if fragment.selected %} aria-current="true"{% endif %}>
+            <div class="fragment__content" data-fragment-selector="{{ fragment.id }}" role="button" tabindex="0"
+                 aria-pressed="{% if fragment.selected %}true{% else %}false{% endif %}">
+              <span class="visually-hidden">{% if fragment.hasMarquee %}Show the corresponding region on the original source. {% else %}Show the corresponding original source page. {% endif %}</span>{{ fragment.html | raw }}
+            </div>
+            {% if fragment.mediaUrl %}
+            <figure class="fragment-media" data-fragment-media="{{ fragment.id }}">
+              {% if fragment.imageLinkUrl %}<a class="fragment-media__link" href="{{ fragment.imageLinkUrl }}"
+                 aria-label="Open linked image destination">{% endif %}
+              <img class="fragment-media__image" src="{{ fragment.mediaUrl }}" alt="{{ fragment.mediaAltText }}"
+                   width="{{ fragment.mediaWidth }}" height="{{ fragment.mediaHeight }}" loading="lazy" decoding="async">
+              {% if fragment.imageLinkUrl %}</a>{% endif %}
+              {% if fragment.mediaCaption %}<figcaption class="fragment-media__caption">{{ fragment.mediaCaption }}</figcaption>{% endif %}
+              <p class="fragment-media__fallback"><a href="{{ fragment.mediaUrl }}">Open image directly</a></p>
+            </figure>
+            {% else %}
+              {% if fragment.mediaUnavailableText %}<p class="fragment-media__status" data-media-state="{{ fragment.mediaState }}">{{ fragment.mediaUnavailableText }}</p>{% endif %}
+            {% endif %}
+          </article>
+          {% endfor %}
+          {% endfor %}
+        </div>
+        <nav class="day-navigation" aria-label="Adjacent days">
+          {% if hasPreviousDay %}<a class="day-link day-link--previous" href="{{ previousDay.url }}" data-previous-day>‹ {{ previousDay.label }}</a>{% else %}<span></span>{% endif %}
+          {% if hasNextDay %}<a class="day-link day-link--next" href="{{ nextDay.url }}" data-next-day>{{ nextDay.label }} ›</a>{% else %}<span></span>{% endif %}
+        </nav>
+      </div>
     </section>
-    {% endif %}
+
+    <section class="reader-panel reader-panel--month" id="panel-month" data-panel="month" aria-labelledby="month-heading">
+      <h2 class="month-list__title" id="month-heading">{{ monthName }}</h2>
+      <ol class="month-list">
+        {% for row in monthDays %}
+        <li><a class="month-day{% if row.current %} is-current{% endif %}" href="{{ row.url }}"{% if row.current %} aria-current="date"{% endif %}>
+          <time class="month-day__date" datetime="{{ row.iso }}">{{ row.label }}</time>
+          <span class="month-day__text">{{ row.snippet }}</span>
+        </a></li>
+        {% endfor %}
+      </ol>
+    </section>
   </div>
+
+  <footer class="reader-footer">
+    {% if hasPreviousDay %}<a class="reader-footer__button" href="{{ previousDay.url }}" aria-label="Previous day, {{ previousDay.label }}">‹</a>{% else %}<span class="reader-footer__button" aria-hidden="true"></span>{% endif %}
+    <a class="reader-footer__button" href="{{ calendarYearUrl }}" aria-label="Up to {{ historicalYear }}">⌃</a>
+    {% if hasNextDay %}<a class="reader-footer__button" href="{{ nextDay.url }}" aria-label="Next day, {{ nextDay.label }}">›</a>{% else %}<span class="reader-footer__button" aria-hidden="true"></span>{% endif %}
+  </footer>
+  <div class="reader-dots" aria-hidden="true"><span data-dot="source"></span><span data-dot="entry" class="is-current"></span><span data-dot="month"></span></div>
 </div>
 {% endblock %}
