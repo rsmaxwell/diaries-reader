@@ -125,7 +125,8 @@ class WebServerTest {
                     "(?s)class=\"month-day\" href=\"/reader/2026/09/02\">.*?A later entry</span>");
             assertThat(month.body()).doesNotContain("alert(1)</span>");
             assertThat(day.statusCode()).isEqualTo(200);
-            assertThat(day.body()).contains("data-reader-fragment=\"33\"", "href=\"/reader/2026/09\"")
+            // 0085-FEAT: the bar links up to the year (the month itself is the Month panel).
+            assertThat(day.body()).contains("data-reader-fragment=\"33\"", "href=\"/reader/2026\" aria-label=\"Up to 2026\"")
                     .doesNotContain("data-reader-fragment=\"34\"");
             assertThat(day.body()).containsPattern("href=\"/reader/2026/08/31\" data-previous-day>‹ Monday 31 August<")
                     .containsPattern("href=\"/reader/2026/09/02\" data-next-day>Wednesday 2 September ›<");
