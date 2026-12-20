@@ -49,6 +49,36 @@ class WebServerTest {
     }
 
     @Test
+    void homeScreenWebAppManifestAndIconsAreServedUnderBasePath() throws Exception {
+        try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
+            server.start();
+            HttpResponse<String> page = get(server, "/reader/2026/09");
+            assertThat(page.body()).contains("rel=\"manifest\" href=\"/reader/assets/app.webmanifest?v=",
+                    "rel=\"apple-touch-icon\" href=\"/reader/assets/icons/apple-touch-icon.png?v=",
+                    "name=\"apple-mobile-web-app-capable\" content=\"yes\"", "viewport-fit=cover");
+            assertThat(page.headers().firstValue("Content-Security-Policy"))
+                    .hasValueSatisfying(value -> assertThat(value).contains("manifest-src 'self'", "img-src 'self'"));
+
+            HttpResponse<String> manifest = get(server, "/reader/assets/app.webmanifest");
+            assertThat(manifest.statusCode()).isEqualTo(200);
+            assertThat(manifest.headers().firstValue("Content-Type")).hasValueSatisfying(
+                    value -> assertThat(value).startsWith("application/manifest+json"));
+            assertThat(manifest.body()).contains("\"start_url\":\"/reader\"", "\"scope\":\"/reader\"",
+                    "\"display\":\"standalone\"", "/reader/assets/icons/icon-512.png?v=", "\"maskable\"");
+
+            for (String icon : new String[] { "icon-192.png", "icon-512.png", "apple-touch-icon.png" }) {
+                HttpRequest request = HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + server.port() + "/reader/assets/icons/" + icon))
+                        .GET().build();
+                HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+                assertThat(response.statusCode()).as(icon).isEqualTo(200);
+                assertThat(response.headers().firstValue("Content-Type")).contains("image/png");
+                assertThat(response.body()).as(icon).startsWith((byte) 0x89, (byte) 'P', (byte) 'N', (byte) 'G');
+            }
+        }
+    }
+
+    @Test
     void primaryNavigationContainsOnlyOneCalendarLinkOnIndexYearAndMonth() throws Exception {
         try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
             server.start();

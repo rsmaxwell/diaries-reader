@@ -82,7 +82,11 @@ document.documentElement.classList.add('js');
     const dots = Array.from(reader.querySelectorAll('[data-dot]'));
     const menu = reader.querySelector('[data-reader-menu]');
     const wideQuery = window.matchMedia('(min-width: 68.75rem)');
-    const shortQuery = window.matchMedia('(max-width: 68.6875rem) and (max-height: 30rem)');
+    // 0085-FEAT: one panel at a time on a touch screen (or a short screen): no bars;
+    // dots show the panel and a tap shows the bar and footer for a few seconds.
+    // Keep in step with the matching @media rule in diaries.css.
+    const overlayQuery = window.matchMedia('(max-width: 68.6875rem) and (pointer: coarse), '
+        + '(max-width: 68.6875rem) and (max-height: 30rem)');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const isPager = () => !wideQuery.matches;
     const panelIndex = (name) => panels.findIndex(item => item.dataset.panel === name);
@@ -100,8 +104,15 @@ document.documentElement.classList.add('js');
       });
       dots.forEach(dot => dot.classList.toggle('is-current', dot.dataset.dot === name));
     };
+    // 0085-FEAT: Safari can move a scroll-snap pager by itself (it re-snaps after
+    // changes inside a panel). The pager only changes panel on the user's own
+    // scrolling (touch, wheel, keys) or through showPanel; anything else is undone.
+    let userScrollUntil = 0;
+    let programmaticUntil = 0;
+    let userTouching = false;
     const showPanel = (index, smooth) => {
       const target = clamp(index, 0, panels.length - 1);
+      programmaticUntil = performance.now() + 1000;
       markPanel(target);
       if (!isPager() || !panelsBox) return;
       panelsBox.scrollTo({ left: target * panelsBox.clientWidth,
@@ -122,7 +133,7 @@ document.documentElement.classList.add('js');
       }, 4000);
     };
     const toggleChrome = () => {
-      if (!shortQuery.matches) return;
+      if (!overlayQuery.matches) return;
       if (reader.classList.contains('is-chrome-visible') && !menu?.open) {
         window.clearTimeout(chromeTimer);
         reader.classList.remove('is-chrome-visible');
@@ -153,13 +164,31 @@ document.documentElement.classList.add('js');
         event.preventDefault();
         showPanel(panelIndex(tab.dataset.panelTab), true);
       }));
+      panelsBox.addEventListener('touchstart', event => {
+        if (!surface.contains(event.target)) userTouching = true;
+      }, { passive: true });
+      const touchFinished = () => {
+        if (userTouching) userScrollUntil = performance.now() + 1000; // momentum and snap
+        userTouching = false;
+      };
+      panelsBox.addEventListener('touchend', touchFinished, { passive: true });
+      panelsBox.addEventListener('touchcancel', touchFinished, { passive: true });
+      panelsBox.addEventListener('wheel', () => { userScrollUntil = performance.now() + 800; }, { passive: true });
+      panelsBox.addEventListener('keydown', () => { userScrollUntil = performance.now() + 800; });
       panelsBox.addEventListener('scroll', () => {
         if (!isPager() || gesture?.mode === 'swipe' || panelsBox.clientWidth === 0) return;
+        const now = performance.now();
+        if (!userTouching && now > userScrollUntil && now > programmaticUntil) {
+          const expected = currentPanel * panelsBox.clientWidth;
+          if (Math.abs(panelsBox.scrollLeft - expected) > 1) panelsBox.scrollLeft = expected;
+          return;
+        }
         const index = Math.round(panelsBox.scrollLeft / panelsBox.clientWidth);
         if (index !== currentPanel) markPanel(clamp(index, 0, panels.length - 1));
       }, { passive: true });
       // Keep the same panel in view when the screen rotates or the window is resized.
       if ('ResizeObserver' in window) new ResizeObserver(() => {
+        programmaticUntil = performance.now() + 300;
         if (isPager()) panelsBox.scrollLeft = currentPanel * panelsBox.clientWidth;
       }).observe(panelsBox);
       // Taps outside the image (Entry, Month) also show or hide the bar on short screens.
@@ -169,14 +198,21 @@ document.documentElement.classList.add('js');
       });
       panelsBox.addEventListener('pointerup', event => {
         if (!tapStart || event.target.closest('a, button, summary, input, select')) return;
+        // A tap on another entry selects it (the click handler); a tap on the current
+        // entry or on empty space shows the bar.
+        const entry = event.target.closest('.reader-fragment');
+        if (entry && !entry.classList.contains('is-selected')) { tapStart = null; return; }
         if (Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y) < 10
             && event.timeStamp - tapStart.time < 300) toggleChrome();
         tapStart = null;
       });
     }
+    // Keyboard users reaching the bar or footer see them.
+    reader.querySelectorAll('[data-reader-bar], .reader-footer').forEach(element =>
+      element.addEventListener('focusin', () => { if (overlayQuery.matches) showChrome(); }));
     if (menu) menu.addEventListener('toggle', () => {
       if (menu.open) { reader.classList.add('is-chrome-visible'); window.clearTimeout(chromeTimer); }
-      else if (shortQuery.matches) showChrome();
+      else if (overlayQuery.matches) showChrome();
     });
     let page = { width: 1, height: 1 };
     let view = { x: 0, y: 0, width: 1, height: 1 };
@@ -406,7 +442,9 @@ document.documentElement.classList.add('js');
     const renderMarqueeTargets = (selectedData) => {
       marqueeTargets.replaceChildren();
       maskOthers.replaceChildren();
-      if (!effectiveShowAllMarquees(selectedData)) return;
+      // 0085-FEAT: other entries' regions are always outlined faintly so they can be
+      // seen and tapped; "Show all" also lifts the dimming from them.
+      const showAll = effectiveShowAllMarquees(selectedData);
       pageMarquees.forEach(region => {
         if (region.dataset.pageId !== selectedData.pageId ||
             (selectedData.hasMarquee && region.dataset.pageMarquee === selectedData.id)) return;
@@ -421,10 +459,11 @@ document.documentElement.classList.add('js');
         maskHole.setAttribute('width', width);
         maskHole.setAttribute('height', height);
         maskHole.setAttribute('fill', 'black');
-        maskOthers.append(maskHole);
+        if (showAll) maskOthers.append(maskHole);
 
         const target = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
         target.classList.add('marquee-target');
+        if (!showAll) target.classList.add('is-hint');
         target.setAttribute('x', x);
         target.setAttribute('y', y);
         target.setAttribute('width', width);
@@ -523,6 +562,7 @@ document.documentElement.classList.add('js');
       const selector = fragment.querySelector('[data-fragment-selector]');
       selector.addEventListener('click', event => {
         if (event.target.closest('a')) return;
+        if (index === selectedIndex && overlayQuery.matches) return; // that tap shows the bar
         selectFragment(index, true);
       });
       selector.addEventListener('keydown', event => {
@@ -683,6 +723,7 @@ document.documentElement.classList.add('js');
     selectFragment(selectedIndex, false);
     fitPage();
     showPanel(currentPanel, false);
+    if (overlayQuery.matches) showChrome(); // briefly, so the bar is known to be there
     const monthPanel = panels[panelIndex('month')];
     const currentDay = monthPanel?.querySelector('.month-day.is-current');
     if (monthPanel && currentDay) {

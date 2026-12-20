@@ -16,6 +16,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.zip.CRC32;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -95,6 +97,8 @@ public final class WebServer implements AutoCloseable {
         String faviconPath = urls.asset("favicon.ico");
         String cssPath = urls.asset("css/diaries.css");
         String jsPath = urls.asset("js/diaries.js");
+        String manifestPath = urls.asset("app.webmanifest");
+        List<String> iconNames = List.of("icon-192.png", "icon-512.png", "apple-touch-icon.png");
 
         app = Javalin.create(javalin -> {
             javalin.routes.before(this::applyCommonHeaders);
@@ -132,6 +136,14 @@ public final class WebServer implements AutoCloseable {
             javalin.routes.head(cssPath, ctx -> serveAssetHead(ctx, "text/css; charset=utf-8"));
             javalin.routes.get(jsPath, ctx -> serveAsset(ctx, "/static/js/diaries.js", "text/javascript; charset=utf-8"));
             javalin.routes.head(jsPath, ctx -> serveAssetHead(ctx, "text/javascript; charset=utf-8"));
+            // 0085-FEAT: Home Screen web app (manifest and icons).
+            javalin.routes.get(manifestPath, this::serveManifest);
+            javalin.routes.head(manifestPath, ctx -> serveAssetHead(ctx, "application/manifest+json"));
+            for (String icon : iconNames) {
+                String iconPath = urls.asset("icons/" + icon);
+                javalin.routes.get(iconPath, ctx -> serveAsset(ctx, "/static/icons/" + icon, "image/png"));
+                javalin.routes.head(iconPath, ctx -> serveAssetHead(ctx, "image/png"));
+            }
 
             // Register specific operational, provenance and compatibility routes first.
             // The generic calendar /{year}/... patterns otherwise consume paths such as
@@ -821,6 +833,8 @@ public final class WebServer implements AutoCloseable {
         model.put("faviconUrl", urls.asset("favicon.ico") + "?v=" + representationVersion);
         model.put("cssUrl", urls.asset("css/diaries.css") + "?v=" + representationVersion);
         model.put("jsUrl", urls.asset("js/diaries.js") + "?v=" + representationVersion);
+        model.put("manifestUrl", urls.asset("app.webmanifest") + "?v=" + representationVersion);
+        model.put("appleTouchIconUrl", urls.asset("icons/apple-touch-icon.png") + "?v=" + representationVersion);
         model.put("canonicalUrl", config.http().publicBaseUrl() + ctx.path());
         model.put("version", buildInfo.version());
         return model;
@@ -894,9 +908,10 @@ public final class WebServer implements AutoCloseable {
         ctx.header("Referrer-Policy", "strict-origin-when-cross-origin");
         ctx.header("X-Frame-Options", "DENY");
         ctx.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+        String imageSources = imageCspSource().equals("'self'") ? "'self'" : "'self' " + imageCspSource();
         ctx.header("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src "
-                + imageCspSource()
-                + " data:; connect-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+                + imageSources
+                + " data:; manifest-src 'self'; connect-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
     }
 
     private String imageCspSource() {
@@ -916,7 +931,8 @@ public final class WebServer implements AutoCloseable {
      */
     private static String staticAssetFingerprint() {
         CRC32 crc = new CRC32();
-        for (String resource : List.of("/static/css/diaries.css", "/static/js/diaries.js", "/static/favicon.ico")) {
+        for (String resource : List.of("/static/css/diaries.css", "/static/js/diaries.js", "/static/favicon.ico",
+                "/static/icons/icon-192.png", "/static/icons/icon-512.png", "/static/icons/apple-touch-icon.png")) {
             try (InputStream input = WebServer.class.getResourceAsStream(resource)) {
                 if (input == null) throw new IllegalStateException("Missing Reader asset: " + resource);
                 byte[] content = input.readAllBytes();
@@ -938,6 +954,44 @@ public final class WebServer implements AutoCloseable {
             ctx.header("Cache-Control", "public, max-age=3600");
             ctx.result(input.readAllBytes());
         }
+    }
+
+    /**
+     * 0085-FEAT: web app manifest, so the Reader can be added to the Home Screen and
+     * opened without the browser's bars. Generated because the paths depend on the
+     * configured base path.
+     */
+    String manifestJson() {
+        String root = urls.path("/");
+        Map<String, Object> manifest = new LinkedHashMap<>();
+        manifest.put("name", config.site().title());
+        manifest.put("short_name", "Diaries");
+        manifest.put("description", config.site().description());
+        manifest.put("id", root);
+        manifest.put("start_url", root);
+        manifest.put("scope", root);
+        manifest.put("display", "standalone");
+        manifest.put("background_color", "#f6f1e7");
+        manifest.put("theme_color", "#fffdf8");
+        List<Map<String, Object>> icons = new ArrayList<>();
+        icons.add(Map.of("src", urls.asset("icons/icon-192.png") + "?v=" + representationVersion,
+                "sizes", "192x192", "type", "image/png", "purpose", "any"));
+        icons.add(Map.of("src", urls.asset("icons/icon-512.png") + "?v=" + representationVersion,
+                "sizes", "512x512", "type", "image/png", "purpose", "any"));
+        icons.add(Map.of("src", urls.asset("icons/icon-512.png") + "?v=" + representationVersion,
+                "sizes", "512x512", "type", "image/png", "purpose", "maskable"));
+        manifest.put("icons", icons);
+        try {
+            return new ObjectMapper().writeValueAsString(manifest);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Unable to write the web app manifest", e);
+        }
+    }
+
+    private void serveManifest(Context ctx) {
+        ctx.contentType("application/manifest+json");
+        ctx.header("Cache-Control", "public, max-age=3600");
+        ctx.result(manifestJson());
     }
 
     private void serveAssetHead(Context ctx, String contentType) {

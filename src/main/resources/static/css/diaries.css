@@ -81,6 +81,8 @@ button, select { font: inherit; }
 /* Secondary source regions: cool dashed outlines remain readable over yellowed manuscript paper without obscuring handwriting. */
 .marquee-target { cursor: pointer; fill: none; pointer-events: all; stroke: #52748a; stroke-opacity: .78; stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .reader-viewer.is-show-all .marquee-target:hover { fill: none; stroke: #245a7a; stroke-opacity: 1; stroke-width: 2; }
+/* 0085-FEAT: in the normal (focus) view other entries' regions show as a faint outline. */
+.marquee-target.is-hint { stroke: #fffdf8; stroke-opacity: .55; stroke-width: 1.5; stroke-dasharray: 6 5; }
 .marquee-target:focus { fill: none; stroke: var(--focus); stroke-opacity: 1; stroke-width: 2.5; outline: none; }
 .viewer-loading { background: rgba(20, 20, 20, .82); bottom: 0; color: #fff; font: .78rem/1.4 system-ui, sans-serif; left: 0; margin: 0; padding: .4rem .6rem; position: absolute; right: 0; }
 .viewer-loading:empty { display: none; }
@@ -242,7 +244,7 @@ button, select { font: inherit; }
    Source image); at and above it they are three columns. On short screens (phone
    landscape) the bar and footer hide and appear on a tap.
    --------------------------------------------------------------------------- */
-.site-bar { border-bottom: 1px solid var(--line); background: var(--surface); }
+.site-bar { border-bottom: 1px solid var(--line); background: var(--surface); padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 .site-bar__inner { width: min(92rem, calc(100% - 2rem)); margin: 0 auto; min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .site-bar .site-title { font-size: 1.3rem; }
 .menu { position: relative; flex: 0 0 auto; }
@@ -267,7 +269,7 @@ button, select { font: inherit; }
 body.reader-page { height: 100dvh; overflow: hidden; }
 .reader-shell { height: 100dvh; }
 .reader { position: relative; height: 100%; display: flex; flex-direction: column; background: var(--surface); }
-.reader-bar { flex: 0 0 auto; position: relative; z-index: 30; background: var(--surface); border-bottom: 1px solid var(--line); }
+.reader-bar { flex: 0 0 auto; position: relative; z-index: 30; background: var(--surface); border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
 .reader-bar__line { display: flex; align-items: center; min-height: 44px; padding: 0 max(.25rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left)); }
 .reader-bar__date { flex: 1 1 auto; margin: 0; font: 500 .9rem/1.2 system-ui, sans-serif; color: var(--muted); }
 .reader-tabs { display: flex; }
@@ -311,12 +313,16 @@ body.reader-page { height: 100dvh; overflow: hidden; }
   .reader-panel--month { order: -1; border-right: 1px solid var(--line); }
 }
 
-/* Short screens in the pager (phone landscape): bar and footer appear on a tap. */
-@media (max-width: 68.6875rem) and (max-height: 30rem) {
+/* One panel at a time on a touch screen (phone, tablet portrait) or a short screen: no bars;
+   the dots show the panel and a tap shows the bar and footer. Keep in step with overlayQuery
+   in diaries.js. */
+@media (max-width: 68.6875rem) and (pointer: coarse), (max-width: 68.6875rem) and (max-height: 30rem) {
   .js .reader-bar { position: absolute; left: 0; right: 0; top: 0; box-shadow: 0 2px 8px rgba(0, 0, 0, .08); transform: translateY(-100%); transition: transform .2s ease; }
   .js .reader-footer { position: absolute; left: 0; right: 0; bottom: 0; transform: translateY(100%); transition: transform .2s ease; }
   .js .reader.is-chrome-visible .reader-bar, .js .reader.is-chrome-visible .reader-footer { transform: none; }
-  .js .reader-dots { display: flex; position: absolute; left: 50%; bottom: 8px; z-index: 20; transform: translateX(-50%); gap: 8px; padding: 6px 10px; border-radius: 12px; background: rgba(255, 253, 248, .9); pointer-events: none; }
+  .js .reader-dots { display: flex; position: absolute; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); z-index: 20; transform: translateX(-50%); gap: 8px; padding: 6px 10px; border-radius: 12px; background: rgba(255, 253, 248, .9); pointer-events: none; }
+  .js .reader-panels { padding-top: env(safe-area-inset-top); }
+  .js .entry, .js .month-list { padding-bottom: calc(3rem + env(safe-area-inset-bottom)); }
   .reader-dots span { width: 8px; height: 8px; border-radius: 4px; background: #cbbfa8; }
   .reader-dots span.is-current { background: var(--accent); }
 }
