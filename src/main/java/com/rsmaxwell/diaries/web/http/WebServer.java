@@ -350,7 +350,8 @@ public final class WebServer implements AutoCloseable {
         }
         model.put("monthName", monthLabel(month));
         model.put("entryDay", Map.of("label", entryDayFormatter.format(selectedDay), "iso", selectedDay.toString(),
-                "url", urls.calendarDay(selectedDay)));
+                "url", urls.calendarDay(selectedDay),
+                "short", DateTimeFormatter.ofPattern("EEE d MMM yyyy", config.site().locale()).format(selectedDay)));
         model.put("monthDays", monthDays(monthFragments, selectedDay));
         List<LocalDate> chronologyDays = chronology.stream().map(item -> item.fragment().date()).distinct().toList();
         int dayIndex = chronologyDays.indexOf(selectedDay);

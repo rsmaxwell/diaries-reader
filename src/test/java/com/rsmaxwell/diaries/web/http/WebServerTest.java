@@ -82,7 +82,9 @@ class WebServerTest {
     void primaryNavigationContainsOnlyOneCalendarLinkOnIndexYearAndMonth() throws Exception {
         try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
             server.start();
-            for (String path : new String[] { "/reader/", "/reader/2026", "/reader/2026/09" }) {
+            // 0085-FEAT: the month (reader) page has no site links; its bar holds calendar navigation.
+            assertThat(get(server, "/reader/2026/09").body()).doesNotContain("aria-label=\"Primary navigation\"");
+            for (String path : new String[] { "/reader/", "/reader/2026" }) {
                 HttpResponse<String> page = get(server, path);
                 assertThat(page.statusCode()).as("HTTP status for %s", path).isEqualTo(200);
                 String primaryNavigation = page.body()
@@ -141,8 +143,14 @@ class WebServerTest {
             server.start();
             HttpResponse<String> day = get(server, "/reader/2026/09/01/33");
             assertThat(day.statusCode()).isEqualTo(200);
-            assertThat(day.body()).contains("data-viewer-action=\"toggle-display\"",
-                    "Show all", "data-page-marquee=\"33\"", "data-page-marquee=\"32\"",
+            // 0085-FEAT: "Show all" is an on/off switch in the menu; there is no footer.
+            assertThat(day.body()).doesNotContain("reader-footer", "data-viewer-action=\"zoom-in\"");
+            assertThat(day.body()).containsPattern("role=\"switch\" data-viewer-action=\"toggle-display\"");
+            assertThat(day.body()).contains("Show all marquees", "Fit page", "Fit selection",
+                    "rel=\"prev\" href=\"/reader/2026/08\" aria-label=\"Previous month, August 2026\"",
+                    "href=\"/reader/2026/08/31\" aria-label=\"Previous day, Monday 31 August\"",
+                    "href=\"/reader/2026\" aria-label=\"Up to 2026\"",
+                    "data-page-marquee=\"33\"", "data-page-marquee=\"32\"",
                     "data-fragment-url=\"/reader/2026/08/31/32\"");
             assertThat(day.body()).doesNotContain("Use highlight style", "Use focus style");
             assertThat(day.body()).doesNotContain("data-page-marquee=\"34\"");

@@ -9,31 +9,28 @@
 <div class="reader" data-month-reader>
   <header class="reader-bar" data-reader-bar>
     <div class="reader-bar__line">
-      <h1 class="reader-bar__date">{{ entryDay.label }}</h1>
+      <h1 class="reader-bar__date"><span class="reader-bar__date-long">{{ entryDay.label }}</span><span class="reader-bar__date-short">{{ entryDay.short }}</span></h1>
+      {# 0085-FEAT: « previous month, ‹ previous day, ⌃ up to the year, › next day, » next month. #}
+      <nav class="reader-nav" aria-label="Calendar navigation">
+        {% if hasPreviousMonth %}<a rel="prev" href="{{ previousMonth.url }}" aria-label="Previous month, {{ previousMonth.label }}" title="{{ previousMonth.label }}">«</a>{% else %}<span></span>{% endif %}
+        {% if hasPreviousDay %}<a href="{{ previousDay.url }}" aria-label="Previous day, {{ previousDay.label }}" title="{{ previousDay.label }}">‹</a>{% else %}<span></span>{% endif %}
+        <a href="{{ calendarYearUrl }}" aria-label="Up to {{ historicalYear }}" title="{{ historicalYear }}">⌃</a>
+        {% if hasNextDay %}<a href="{{ nextDay.url }}" aria-label="Next day, {{ nextDay.label }}" title="{{ nextDay.label }}">›</a>{% else %}<span></span>{% endif %}
+        {% if hasNextMonth %}<a rel="next" href="{{ nextMonth.url }}" aria-label="Next month, {{ nextMonth.label }}" title="{{ nextMonth.label }}">»</a>{% else %}<span></span>{% endif %}
+      </nav>
       <details class="menu" data-reader-menu>
         <summary class="menu__button" aria-label="Menu">{% include "partials/menu-icon.peb" %}</summary>
         <div class="menu__panel">
-          <p class="menu__heading">Go to</p>
-          <nav class="menu__links" aria-label="Calendar">
-            <a href="{{ yearsUrl }}">Calendar years</a>
-            <a href="{{ calendarYearUrl }}">{{ historicalYear }}</a>
-            <a href="{{ calendarMonthUrl }}">{{ monthName }}</a>
-          </nav>
-          <nav class="menu__pair" aria-label="Adjacent published months">
-            {% if hasPreviousMonth %}<a rel="prev" href="{{ previousMonth.url }}">← {{ previousMonth.label }}</a>{% else %}<span></span>{% endif %}
-            {% if hasNextMonth %}<a rel="next" href="{{ nextMonth.url }}">{{ nextMonth.label }} →</a>{% else %}<span></span>{% endif %}
-          </nav>
           <p class="menu__heading">Source page</p>
-          <p class="menu__source"><span data-diary-name>{{ viewer.diaryName }}</span><br><span data-page-name>{{ viewer.pageName }}</span></p>
-          <div class="menu__buttons" role="group" aria-label="Image viewer controls">
-            <button type="button" data-viewer-action="fit-page">Fit page</button>
-            <button type="button" data-viewer-action="fit-selection"{% if not viewer.hasMarquee %} disabled{% endif %}>Fit selection</button>
-            <button type="button" data-viewer-action="toggle-display"
-                    aria-label="Show all source regions on this page" aria-pressed="false">Show all</button>
-            <button type="button" data-viewer-action="zoom-out" aria-label="Zoom out">−</button>
-            <button type="button" data-viewer-action="zoom-in" aria-label="Zoom in">+</button>
+          <p class="menu__source"><span data-diary-name>{{ viewer.diaryName }}</span> · <span data-page-name>{{ viewer.pageName }}</span></p>
+          <div class="menu__segmented" role="group" aria-label="Show on the source page">
+            <button type="button" data-viewer-action="fit-page" aria-pressed="false">Fit page</button>
+            <button type="button" data-viewer-action="fit-selection" aria-pressed="false"{% if not viewer.hasMarquee %} disabled{% endif %}>Fit selection</button>
           </div>
-          {% include "partials/primary-nav.peb" %}
+          <label class="menu__switch">
+            <span>Show all marquees</span>
+            <input type="checkbox" role="switch" data-viewer-action="toggle-display">
+          </label>
           <p class="menu__version">Read-only diary archive · version {{ version }}</p>
         </div>
       </details>
@@ -142,11 +139,6 @@
     </section>
   </div>
 
-  <footer class="reader-footer">
-    {% if hasPreviousDay %}<a class="reader-footer__button" href="{{ previousDay.url }}" aria-label="Previous day, {{ previousDay.label }}">‹</a>{% else %}<span class="reader-footer__button" aria-hidden="true"></span>{% endif %}
-    <a class="reader-footer__button" href="{{ calendarYearUrl }}" aria-label="Up to {{ historicalYear }}">⌃</a>
-    {% if hasNextDay %}<a class="reader-footer__button" href="{{ nextDay.url }}" aria-label="Next day, {{ nextDay.label }}">›</a>{% else %}<span class="reader-footer__button" aria-hidden="true"></span>{% endif %}
-  </footer>
   <div class="reader-dots" aria-hidden="true"><span data-dot="source"></span><span data-dot="entry" class="is-current"></span><span data-dot="month"></span></div>
 </div>
 {% endblock %}

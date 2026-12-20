@@ -208,7 +208,7 @@ document.documentElement.classList.add('js');
       });
     }
     // Keyboard users reaching the bar or footer see them.
-    reader.querySelectorAll('[data-reader-bar], .reader-footer').forEach(element =>
+    reader.querySelectorAll('[data-reader-bar]').forEach(element =>
       element.addEventListener('focusin', () => { if (overlayQuery.matches) showChrome(); }));
     if (menu) menu.addEventListener('toggle', () => {
       if (menu.open) { reader.classList.add('is-chrome-visible'); window.clearTimeout(chromeTimer); }
@@ -237,11 +237,17 @@ document.documentElement.classList.add('js');
     const renderDisplayMode = (data) => {
       const showAll = effectiveShowAllMarquees(data);
       viewer.classList.toggle('is-show-all', showAll);
-      displayButton.textContent = showAll ? 'Show current' : 'Show all';
-      displayButton.setAttribute('aria-label', showAll
-        ? 'Show only the current source region'
-        : 'Show all source regions on this page');
-      displayButton.setAttribute('aria-pressed', String(showAll));
+      if (!displayButton) return;
+      if (displayButton.type === 'checkbox') {
+        // 0085-FEAT: an on/off switch labelled "Show all".
+        displayButton.checked = showAll;
+      } else {
+        displayButton.textContent = showAll ? 'Show current' : 'Show all';
+        displayButton.setAttribute('aria-label', showAll
+          ? 'Show only the current source region'
+          : 'Show all source regions on this page');
+        displayButton.setAttribute('aria-pressed', String(showAll));
+      }
       displayButton.disabled = !data.hasMarquee ||
         !pageMarquees.some(region => region.dataset.pageId === data.pageId);
     };
@@ -319,6 +325,16 @@ document.documentElement.classList.add('js');
       renderViewerMessage();
     };
 
+    // 0085-FEAT: "Whole page" / "This entry" show which fit is in effect, until the
+    // view is moved or zoomed.
+    const fitButtons = Array.from(reader.querySelectorAll('[data-viewer-action="fit-page"], [data-viewer-action="fit-selection"]'));
+    let viewMode = null;
+    const markViewMode = (mode) => {
+      if (mode === viewMode) return;
+      viewMode = mode;
+      fitButtons.forEach(button => button.setAttribute('aria-pressed',
+        String(button.dataset.viewerAction === (mode === 'page' ? 'fit-page' : 'fit-selection') && mode !== null)));
+    };
     const updateViewBox = () => {
       view.width = clamp(view.width, page.width / 12, page.width);
       view.height = clamp(view.height, page.height / 12, page.height);
@@ -328,6 +344,7 @@ document.documentElement.classList.add('js');
     const fitPage = () => {
       view = { x: 0, y: 0, width: page.width, height: page.height };
       updateViewBox();
+      markViewMode('page');
     };
 
     const fitSelection = (data) => {
@@ -345,6 +362,7 @@ document.documentElement.classList.add('js');
         height
       };
       updateViewBox();
+      markViewMode('entry');
     };
 
     const sourcePoint = (clientX, clientY) => {
@@ -363,6 +381,7 @@ document.documentElement.classList.add('js');
       const yRatio = view.height === 0 ? 0.5 : (anchor.y - view.y) / view.height;
       view = { x: anchor.x - width * xRatio, y: anchor.y - height * yRatio, width, height };
       updateViewBox();
+      markViewMode(null);
     };
 
     const keepMarqueeVisible = (data) => {
@@ -442,9 +461,9 @@ document.documentElement.classList.add('js');
     const renderMarqueeTargets = (selectedData) => {
       marqueeTargets.replaceChildren();
       maskOthers.replaceChildren();
-      // 0085-FEAT: other entries' regions are always outlined faintly so they can be
-      // seen and tapped; "Show all" also lifts the dimming from them.
-      const showAll = effectiveShowAllMarquees(selectedData);
+      // 0085-FEAT: other entries' regions are drawn only with "Show all" on; they can
+      // be tapped either way (regionAt).
+      if (!effectiveShowAllMarquees(selectedData)) return;
       pageMarquees.forEach(region => {
         if (region.dataset.pageId !== selectedData.pageId ||
             (selectedData.hasMarquee && region.dataset.pageMarquee === selectedData.id)) return;
@@ -459,11 +478,10 @@ document.documentElement.classList.add('js');
         maskHole.setAttribute('width', width);
         maskHole.setAttribute('height', height);
         maskHole.setAttribute('fill', 'black');
-        if (showAll) maskOthers.append(maskHole);
+        maskOthers.append(maskHole);
 
         const target = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
         target.classList.add('marquee-target');
-        if (!showAll) target.classList.add('is-hint');
         target.setAttribute('x', x);
         target.setAttribute('y', y);
         target.setAttribute('width', width);
@@ -656,6 +674,7 @@ document.documentElement.classList.add('js');
         view.x -= currentSourcePoint.x - previousSourcePoint.x;
         view.y -= currentSourcePoint.y - previousSourcePoint.y;
         previousPointer = { x: event.clientX, y: event.clientY };
+        markViewMode(null);
         if (isPager()) keepViewOnPage();
         updateViewBox();
       } else if (values.length === 2) {
