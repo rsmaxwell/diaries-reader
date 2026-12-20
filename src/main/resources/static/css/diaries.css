@@ -246,9 +246,13 @@ button, select { font: inherit; }
 .site-bar__inner { width: min(92rem, calc(100% - 2rem)); margin: 0 auto; min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .site-bar .site-title { font-size: 1.3rem; }
 .menu { position: relative; flex: 0 0 auto; }
-.menu__button { list-style: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 22px; color: var(--accent-dark); cursor: pointer; }
+/* 0085-FEAT: icons are inline SVG drawn in currentColor. */
+.icon { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.icon--menu { fill: currentColor; stroke: none; }
+/* The ⋯ menu button is a filled accent disc so it stands apart from navigation. */
+.menu__button { list-style: none; width: 40px; height: 40px; margin: 2px; display: flex; align-items: center; justify-content: center; border-radius: 20px; background: var(--accent); color: #fffdf8; cursor: pointer; box-shadow: 0 1px 2px rgba(40, 36, 31, .25); }
 .menu__button::-webkit-details-marker { display: none; }
-.menu__button:hover, .menu[open] .menu__button { background: var(--selected); }
+.menu__button:hover, .menu[open] .menu__button { background: var(--accent-dark); }
 .menu__panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; width: min(20rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 4rem); overflow-y: auto; box-sizing: border-box; padding: .4rem 0 .75rem; background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; box-shadow: 0 8px 24px rgba(40, 36, 31, .18); font: 15px/1.35 system-ui, sans-serif; }
 .menu__heading { margin: .75rem 1rem .25rem; font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .menu nav[aria-label="Primary navigation"] { display: flex; flex-direction: column; }
@@ -276,15 +280,16 @@ body.reader-page { height: 100dvh; overflow: hidden; }
 .reader-bar__line { display: flex; align-items: center; min-height: 44px; padding: 0 max(.25rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left)); }
 .reader-bar__date { flex: 1 1 auto; min-width: 0; margin: 0; font: 500 .9rem/1.2 system-ui, sans-serif; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .reader-bar__date-short { display: none; }
+/* Navigation: one pill-shaped group of chevron buttons, set apart from the ⋯ button. */
+.reader-nav { flex: 0 0 auto; display: flex; gap: 2px; margin-right: 10px; padding: 2px; border-radius: 22px; background: var(--selected); }
+.reader-nav > * { width: 38px; height: 40px; }
+.reader-nav a { display: flex; align-items: center; justify-content: center; border-radius: 20px; color: var(--accent-dark); text-decoration: none; }
+.reader-nav a:hover { background: #e6d3ae; }
+.reader-nav a:active { background: var(--accent); color: #fffdf8; }
 @media (max-width: 30rem) {
   .reader-bar__date-long { display: none; }
   .reader-bar__date-short { display: inline; }
 }
-.reader-nav { flex: 0 0 auto; display: flex; }
-.reader-nav > * { width: 40px; height: 44px; }
-.reader-nav a { display: flex; align-items: center; justify-content: center; border-radius: 22px; color: var(--accent-dark); font: 400 1.35rem/1 system-ui, sans-serif; text-decoration: none; }
-.reader-nav a:hover { background: var(--selected); }
-.reader-nav a[aria-label^="Up to"] { padding-top: .35em; } /* the ⌃ glyph sits high */
 .reader-tabs { display: flex; }
 .reader-tab { flex: 1 1 0; min-height: 44px; display: flex; align-items: center; justify-content: center; position: relative; font: 500 .92rem system-ui, sans-serif; color: var(--muted); text-decoration: none; }
 .reader-tab[aria-current="true"] { color: var(--ink); font-weight: 700; }
@@ -304,9 +309,6 @@ body.reader-page { height: 100dvh; overflow: hidden; }
 .reader .reader-fragment + .reader-fragment { border-top: 1px solid var(--line); padding-top: 1.25rem; }
 .reader .reader-fragment.is-selected { background: transparent; box-shadow: inset 3px 0 0 var(--accent); padding-left: .9rem; }
 .reader .fragment__content { font-size: 1.1rem; line-height: 1.6; }
-.day-navigation { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-top: 2rem; }
-.day-link { display: flex; align-items: center; min-height: 48px; padding: 0 .9rem; border: 1px solid var(--line); border-radius: .5rem; font: 500 .92rem system-ui, sans-serif; text-decoration: none; }
-.day-link--next { grid-column: 2; justify-content: flex-end; text-align: right; }
 
 .month-list__title { margin: 0; padding: .9rem 1rem .5rem; font: 700 .75rem system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .month-list { list-style: none; margin: 0; padding: 0 0 1rem; }

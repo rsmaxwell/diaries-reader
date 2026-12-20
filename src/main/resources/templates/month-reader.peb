@@ -10,13 +10,13 @@
   <header class="reader-bar" data-reader-bar>
     <div class="reader-bar__line">
       <h1 class="reader-bar__date"><span class="reader-bar__date-long">{{ entryDay.label }}</span><span class="reader-bar__date-short">{{ entryDay.short }}</span></h1>
-      {# 0085-FEAT: « previous month, ‹ previous day, ⌃ up to the year, › next day, » next month. #}
+      {# 0085-FEAT: previous month, previous day, up to the year, next day, next month (SVG chevrons; up is an arrow). #}
       <nav class="reader-nav" aria-label="Calendar navigation">
-        {% if hasPreviousMonth %}<a rel="prev" href="{{ previousMonth.url }}" aria-label="Previous month, {{ previousMonth.label }}" title="{{ previousMonth.label }}">«</a>{% else %}<span></span>{% endif %}
-        {% if hasPreviousDay %}<a href="{{ previousDay.url }}" aria-label="Previous day, {{ previousDay.label }}" title="{{ previousDay.label }}">‹</a>{% else %}<span></span>{% endif %}
-        <a href="{{ calendarYearUrl }}" aria-label="Up to {{ historicalYear }}" title="{{ historicalYear }}">⌃</a>
-        {% if hasNextDay %}<a href="{{ nextDay.url }}" aria-label="Next day, {{ nextDay.label }}" title="{{ nextDay.label }}">›</a>{% else %}<span></span>{% endif %}
-        {% if hasNextMonth %}<a rel="next" href="{{ nextMonth.url }}" aria-label="Next month, {{ nextMonth.label }}" title="{{ nextMonth.label }}">»</a>{% else %}<span></span>{% endif %}
+        {% if hasPreviousMonth %}<a rel="prev" href="{{ previousMonth.url }}" aria-label="Previous month, {{ previousMonth.label }}" title="{{ previousMonth.label }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11.5 6l-6 6 6 6M18.5 6l-6 6 6 6"/></svg></a>{% else %}<span></span>{% endif %}
+        {% if hasPreviousDay %}<a href="{{ previousDay.url }}" aria-label="Previous day, {{ previousDay.label }}" title="{{ previousDay.label }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg></a>{% else %}<span></span>{% endif %}
+        <a href="{{ calendarYearUrl }}" aria-label="Up to {{ historicalYear }}" title="{{ historicalYear }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M6 11l6-6 6 6"/></svg></a>
+        {% if hasNextDay %}<a href="{{ nextDay.url }}" aria-label="Next day, {{ nextDay.label }}" title="{{ nextDay.label }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></a>{% else %}<span></span>{% endif %}
+        {% if hasNextMonth %}<a rel="next" href="{{ nextMonth.url }}" aria-label="Next month, {{ nextMonth.label }}" title="{{ nextMonth.label }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5.5 6l6 6-6 6M12.5 6l6 6-6 6"/></svg></a>{% else %}<span></span>{% endif %}
       </nav>
       <details class="menu" data-reader-menu>
         <summary class="menu__button" aria-label="Menu">{% include "partials/menu-icon.peb" %}</summary>
@@ -119,10 +119,6 @@
           {% endfor %}
           {% endfor %}
         </div>
-        <nav class="day-navigation" aria-label="Adjacent days">
-          {% if hasPreviousDay %}<a class="day-link day-link--previous" href="{{ previousDay.url }}" data-previous-day>‹ {{ previousDay.label }}</a>{% else %}<span></span>{% endif %}
-          {% if hasNextDay %}<a class="day-link day-link--next" href="{{ nextDay.url }}" data-next-day>{{ nextDay.label }} ›</a>{% else %}<span></span>{% endif %}
-        </nav>
       </div>
     </section>
 

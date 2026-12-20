@@ -128,8 +128,10 @@ class WebServerTest {
             // 0085-FEAT: the bar links up to the year (the month itself is the Month panel).
             assertThat(day.body()).contains("data-reader-fragment=\"33\"", "href=\"/reader/2026\" aria-label=\"Up to 2026\"")
                     .doesNotContain("data-reader-fragment=\"34\"");
-            assertThat(day.body()).containsPattern("href=\"/reader/2026/08/31\" data-previous-day>‹ Monday 31 August<")
-                    .containsPattern("href=\"/reader/2026/09/02\" data-next-day>Wednesday 2 September ›<");
+            // 0085-FEAT: day navigation is in the bar only (no buttons at the end of the day).
+            assertThat(day.body()).contains("href=\"/reader/2026/08/31\" aria-label=\"Previous day, Monday 31 August\"",
+                    "href=\"/reader/2026/09/02\" aria-label=\"Next day, Wednesday 2 September\"")
+                    .doesNotContain("data-previous-day", "data-next-day");
             assertThat(fragment.statusCode()).isEqualTo(200);
             assertThat(fragment.body()).containsPattern("(?s)data-reader-fragment=\"33\".*?aria-current=\"true\"");
             assertThat(month.body()).contains("data-fragment-url=\"/reader/2026/09/01/33\"",
