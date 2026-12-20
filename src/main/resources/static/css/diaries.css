@@ -278,7 +278,9 @@ body.reader-page { height: 100dvh; overflow: hidden; }
 .reader-tab[aria-current="true"]::after { content: ""; position: absolute; left: 30%; right: 30%; bottom: 0; height: 3px; border-radius: 2px; background: var(--accent); }
 .reader-panels { flex: 1 1 auto; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .reader-panels::-webkit-scrollbar { display: none; }
-.reader-panel { flex: 0 0 100%; min-width: 0; height: 100%; box-sizing: border-box; overflow-y: auto; scroll-snap-align: start; scroll-snap-stop: always; overscroll-behavior-y: contain; }
+/* position: relative keeps absolutely positioned content (e.g. .visually-hidden text) inside its
+   panel; otherwise it widens the page and a phone zooms the whole page out. */
+.reader-panel { position: relative; flex: 0 0 100%; min-width: 0; height: 100%; box-sizing: border-box; overflow-y: auto; scroll-snap-align: start; scroll-snap-stop: always; overscroll-behavior-y: contain; }
 .reader-panel--source { background: #282828; overflow: hidden; }
 .reader .reader-viewer { height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; position: relative; top: auto; }
 .reader .viewer-surface { height: 100%; aspect-ratio: auto; border: 0; }
@@ -322,6 +324,7 @@ body.reader-page { height: 100dvh; overflow: hidden; }
   .js .reader.is-chrome-visible .reader-bar, .js .reader.is-chrome-visible .reader-footer { transform: none; }
   .js .reader-dots { display: flex; position: absolute; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); z-index: 20; transform: translateX(-50%); gap: 8px; padding: 6px 10px; border-radius: 12px; background: rgba(255, 253, 248, .9); pointer-events: none; }
   .js .reader-panels { padding-top: env(safe-area-inset-top); }
+  .js .reader-tabs { display: none; } /* the dots show the panel */
   .js .entry, .js .month-list { padding-bottom: calc(3rem + env(safe-area-inset-bottom)); }
   .reader-dots span { width: 8px; height: 8px; border-radius: 4px; background: #cbbfa8; }
   .reader-dots span.is-current { background: var(--accent); }
