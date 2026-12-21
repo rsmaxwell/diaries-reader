@@ -40,6 +40,20 @@
     <p>Read-only diary archive · version {{ version }}</p>
   </footer>
   {% endblock %}
+  {# 0085-FEAT: shown by the script only in Safari on iPhone/iPad or Chrome on Android, when not
+     opened from the Home Screen; the script shows the matching set of steps. #}
+  <aside class="install-hint" data-install-hint aria-label="Install Diaries" hidden>
+    <img class="install-hint__icon" src="{{ appleTouchIconUrl }}" alt="" width="44" height="44">
+    <p class="install-hint__text" data-install-steps="ios" hidden><strong>Read Diaries full-screen.</strong>
+      Tap <span class="install-hint__key">⋯</span> beside the address bar (or the Share button),
+      then <strong>Share</strong> › <strong>Add to Home Screen</strong>, and open Diaries from the new icon.</p>
+    <p class="install-hint__text" data-install-steps="android" hidden><strong>Read Diaries full-screen.</strong>
+      Tap <span class="install-hint__key">⋮</span> beside the address bar, then <strong>Install app</strong>
+      (or <strong>Add to Home screen</strong>), and open Diaries from the new icon.</p>
+    <button type="button" class="install-hint__close" data-install-hint-close aria-label="Dismiss">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </aside>
   <script src="{{ jsUrl }}" defer></script>
 </body>
 </html>

@@ -55,7 +55,9 @@ class WebServerTest {
             HttpResponse<String> page = get(server, "/reader/2026/09");
             assertThat(page.body()).contains("rel=\"manifest\" href=\"/reader/assets/app.webmanifest?v=",
                     "rel=\"apple-touch-icon\" href=\"/reader/assets/icons/apple-touch-icon.png?v=",
-                    "name=\"apple-mobile-web-app-capable\" content=\"yes\"", "viewport-fit=cover");
+                    "name=\"apple-mobile-web-app-capable\" content=\"yes\"", "viewport-fit=cover",
+                    "data-install-hint aria-label=\"Install Diaries\" hidden", "Add to Home Screen",
+                    "data-install-steps=\"android\"", "Install app");
             assertThat(page.headers().firstValue("Content-Security-Policy"))
                     .hasValueSatisfying(value -> assertThat(value).contains("manifest-src 'self'", "img-src 'self'"));
 

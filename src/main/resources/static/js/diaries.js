@@ -817,6 +817,41 @@ document.documentElement.classList.add('js');
   });
 
   initialiseCatalogueMedia();
+  // 0085-FEAT: in Safari on iPhone/iPad or Chrome on Android, suggest adding Diaries to
+  // the Home Screen, where it opens full-screen. Not shown when already opened from the
+  // Home Screen, in other browsers or on computers; a dismissal is remembered for 30 days.
+  const initialiseInstallHint = () => {
+    const hint = document.querySelector('[data-install-hint]');
+    if (!hint) return;
+    const agent = navigator.userAgent || '';
+    const appleTouch = /iPhone|iPad|iPod/.test(agent)
+      || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
+    const safari = /Safari\//.test(agent) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(agent);
+    // Chrome itself, not Edge, Samsung Internet, Opera, Firefox or an in-app WebView.
+    const androidChrome = /Android/.test(agent) && /Chrome\//.test(agent)
+      && !/EdgA|SamsungBrowser|OPR|Firefox|YaBrowser|; wv\)/.test(agent);
+    const platform = appleTouch && safari ? 'ios' : (androidChrome ? 'android' : null);
+    const standalone = navigator.standalone === true
+      || window.matchMedia('(display-mode: standalone)').matches
+      || window.matchMedia('(display-mode: fullscreen)').matches;
+    if (!platform || standalone) return;
+    hint.querySelectorAll('[data-install-steps]').forEach(steps => {
+      steps.hidden = steps.dataset.installSteps !== platform;
+    });
+    window.addEventListener('appinstalled', () => { hint.hidden = true; });
+    const key = 'diaries-install-hint-dismissed';
+    try {
+      const dismissed = Number(window.localStorage.getItem(key) || 0);
+      if (Date.now() - dismissed < 30 * 24 * 60 * 60 * 1000) return;
+    } catch (_) { /* show it; a dismissal then lasts for this page only */ }
+    window.setTimeout(() => { hint.hidden = false; }, 1500);
+    hint.querySelector('[data-install-hint-close]')?.addEventListener('click', () => {
+      hint.hidden = true;
+      try { window.localStorage.setItem(key, String(Date.now())); } catch (_) { /* ignore */ }
+    });
+  };
+
   initialiseMonthReader();
   initialiseLegacySourcePage();
+  initialiseInstallHint();
 })();
