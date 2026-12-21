@@ -21,8 +21,6 @@
       <details class="menu" data-reader-menu>
         <summary class="menu__button" aria-label="Menu">{% include "partials/menu-icon.peb" %}</summary>
         <div class="menu__panel">
-          <p class="menu__heading">Source page</p>
-          <p class="menu__source"><span data-diary-name>{{ viewer.diaryName }}</span> · <span data-page-name>{{ viewer.pageName }}</span></p>
           <div class="menu__segmented" role="group" aria-label="Show on the source page">
             <button type="button" data-viewer-action="fit-page" aria-pressed="false">Fit page</button>
             <button type="button" data-viewer-action="fit-selection" aria-pressed="false"{% if not viewer.hasMarquee %} disabled{% endif %}>Fit selection</button>
@@ -31,7 +29,8 @@
             <span>Show all marquees</span>
             <input type="checkbox" role="switch" data-viewer-action="toggle-display">
           </label>
-          <p class="menu__version">Read-only diary archive · version {{ version }}</p>
+          <p class="menu__source"><span data-diary-name>{{ viewer.diaryName }}</span> · <span data-page-name>{{ viewer.pageName }}</span></p>
+          <p class="menu__version">version {{ version }}</p>
         </div>
       </details>
     </div>

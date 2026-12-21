@@ -118,6 +118,23 @@ document.documentElement.classList.add('js');
       panelsBox.scrollTo({ left: target * panelsBox.clientWidth,
                            behavior: smooth && !reducedMotion.matches ? 'smooth' : 'instant' });
     };
+    // 0085-FEAT: keep the current panel when the bar's buttons or a region on the image
+    // open another day (a full page load). A day chosen in the Month list opens on Entry.
+    const carryKey = 'diaries-reader-carry';
+    const carryPanel = () => {
+      try {
+        window.sessionStorage.setItem(carryKey,
+          JSON.stringify({ panel: panels[currentPanel]?.dataset.panel, at: Date.now() }));
+      } catch (_) { /* opens on Entry */ }
+    };
+    try {
+      const carried = JSON.parse(window.sessionStorage.getItem(carryKey) || 'null');
+      window.sessionStorage.removeItem(carryKey);
+      if (carried && Date.now() - carried.at < 15000 && panelIndex(carried.panel) >= 0) {
+        currentPanel = panelIndex(carried.panel);
+      }
+    } catch (_) { /* opens on Entry */ }
+    reader.querySelectorAll('.reader-nav a').forEach(link => link.addEventListener('click', carryPanel));
     const cancelSwipe = () => {
       if (gesture?.mode === 'swipe') {
         panelsBox.style.scrollSnapType = '';
@@ -325,15 +342,18 @@ document.documentElement.classList.add('js');
       renderViewerMessage();
     };
 
-    // 0085-FEAT: "Whole page" / "This entry" show which fit is in effect, until the
-    // view is moved or zoomed.
+    // 0085-FEAT: "Fit page" / "Fit selection" is a setting, kept for this browser tab:
+    // it is applied when the page opens and whenever another entry is selected.
     const fitButtons = Array.from(reader.querySelectorAll('[data-viewer-action="fit-page"], [data-viewer-action="fit-selection"]'));
-    let viewMode = null;
-    const markViewMode = (mode) => {
-      if (mode === viewMode) return;
-      viewMode = mode;
-      fitButtons.forEach(button => button.setAttribute('aria-pressed',
-        String(button.dataset.viewerAction === (mode === 'page' ? 'fit-page' : 'fit-selection') && mode !== null)));
+    const fitKey = 'diaries-reader-fit';
+    let preferredFit = 'page';
+    try { if (window.sessionStorage.getItem(fitKey) === 'selection') preferredFit = 'selection'; } catch (_) { /* default */ }
+    const renderFitButtons = () => fitButtons.forEach(button => button.setAttribute('aria-pressed',
+      String(button.dataset.viewerAction === (preferredFit === 'selection' ? 'fit-selection' : 'fit-page'))));
+    const setPreferredFit = (fit) => {
+      preferredFit = fit;
+      try { window.sessionStorage.setItem(fitKey, fit); } catch (_) { /* still works for this page */ }
+      renderFitButtons();
     };
     const updateViewBox = () => {
       view.width = clamp(view.width, page.width / 12, page.width);
@@ -344,7 +364,6 @@ document.documentElement.classList.add('js');
     const fitPage = () => {
       view = { x: 0, y: 0, width: page.width, height: page.height };
       updateViewBox();
-      markViewMode('page');
     };
 
     const fitSelection = (data) => {
@@ -362,7 +381,6 @@ document.documentElement.classList.add('js');
         height
       };
       updateViewBox();
-      markViewMode('entry');
     };
 
     const sourcePoint = (clientX, clientY) => {
@@ -381,7 +399,11 @@ document.documentElement.classList.add('js');
       const yRatio = view.height === 0 ? 0.5 : (anchor.y - view.y) / view.height;
       view = { x: anchor.x - width * xRatio, y: anchor.y - height * yRatio, width, height };
       updateViewBox();
-      markViewMode(null);
+    };
+
+    const applyFit = (data) => {
+      if (preferredFit === 'selection' && data.hasMarquee) fitSelection(data);
+      else fitPage();
     };
 
     const keepMarqueeVisible = (data) => {
@@ -455,7 +477,7 @@ document.documentElement.classList.add('js');
       const localIndex = fragments.findIndex(fragment =>
         fragment.dataset.readerFragment === region.dataset.pageMarquee);
       if (localIndex >= 0) selectFromMarquee(localIndex);
-      else window.location.assign(region.dataset.fragmentUrl);
+      else { carryPanel(); window.location.assign(region.dataset.fragmentUrl); }
     };
 
     const renderMarqueeTargets = (selectedData) => {
@@ -568,7 +590,8 @@ document.documentElement.classList.add('js');
 
       // IMAGE/unknown selection must not retain a zoomed "fit selection" view
       // from the previous MARQUEE, even when both fragments share the same Page.
-      if (!data.hasMarquee || pageChanged || leavingSelectedRegion || view.width === 1) fitPage();
+      if (preferredFit === 'selection' && data.hasMarquee) fitSelection(data);
+      else if (!data.hasMarquee || pageChanged || leavingSelectedRegion || view.width === 1) fitPage();
       else keepMarqueeVisible(data);
 
       setNavigationLink(previousSlot, index - 1, '← Previous fragment', 'data-previous-fragment');
@@ -598,8 +621,8 @@ document.documentElement.classList.add('js');
         const action = button.dataset.viewerAction;
         if (action === 'zoom-in') zoomAt(centreX, centreY, 0.8);
         if (action === 'zoom-out') zoomAt(centreX, centreY, 1.25);
-        if (action === 'fit-page') fitPage();
-        if (action === 'fit-selection') fitSelection(metadata(fragments[selectedIndex]));
+        if (action === 'fit-page') { setPreferredFit('page'); fitPage(); }
+        if (action === 'fit-selection') { setPreferredFit('selection'); fitSelection(metadata(fragments[selectedIndex])); }
         if (action === 'toggle-display') {
           const data = metadata(fragments[selectedIndex]);
           if (button.disabled || !data.hasMarquee) return;
@@ -609,7 +632,7 @@ document.documentElement.classList.add('js');
           renderMarqueeTargets(data);
           // Every region on the physical page must be inside the viewport in
           // Show all mode; retain the selected focus outline in both modes.
-          if (effectiveShowAllMarquees(data)) fitPage();
+          applyFit(data);
         }
         // 0085-FEAT: viewer actions live in the menu; show their effect.
         if (menu) menu.open = false;
@@ -674,7 +697,6 @@ document.documentElement.classList.add('js');
         view.x -= currentSourcePoint.x - previousSourcePoint.x;
         view.y -= currentSourcePoint.y - previousSourcePoint.y;
         previousPointer = { x: event.clientX, y: event.clientY };
-        markViewMode(null);
         if (isPager()) keepViewOnPage();
         updateViewBox();
       } else if (values.length === 2) {
@@ -740,7 +762,8 @@ document.documentElement.classList.add('js');
     });
     if ('ResizeObserver' in window) new ResizeObserver(() => updateViewBox()).observe(surface);
     selectFragment(selectedIndex, false);
-    fitPage();
+    renderFitButtons();
+    applyFit(metadata(fragments[selectedIndex]));
     showPanel(currentPanel, false);
     if (overlayQuery.matches) showChrome(); // briefly, so the bar is known to be there
     const monthPanel = panels[panelIndex('month')];

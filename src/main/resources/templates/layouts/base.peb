@@ -26,7 +26,7 @@
         <summary class="menu__button" aria-label="Menu">{% include "partials/menu-icon.peb" %}</summary>
         <div class="menu__panel">
           {% include "partials/primary-nav.peb" %}
-          <p class="menu__version">Read-only diary archive · version {{ version }}</p>
+          <p class="menu__version">version {{ version }}</p>
         </div>
       </details>
     </div>
