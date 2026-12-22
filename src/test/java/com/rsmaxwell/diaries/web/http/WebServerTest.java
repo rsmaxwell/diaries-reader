@@ -128,6 +128,9 @@ class WebServerTest {
             assertThat(month.body()).doesNotContain("alert(1)</span>");
             assertThat(day.statusCode()).isEqualTo(200);
             // 0085-FEAT: the bar links up to the year (the month itself is the Month panel).
+            // 0085-FEAT: the day is not shown in the bar; a hidden heading names it.
+            assertThat(day.body()).contains("<h1 class=\"visually-hidden\">Tuesday 1 September 2026</h1>")
+                    .doesNotContain("reader-bar__date");
             assertThat(day.body()).contains("data-reader-fragment=\"33\"", "href=\"/reader/2026\" aria-label=\"Up to 2026\"")
                     .doesNotContain("data-reader-fragment=\"34\"");
             // 0085-FEAT: day navigation is in the bar only (no buttons at the end of the day).

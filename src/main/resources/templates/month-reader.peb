@@ -9,7 +9,8 @@
 <div class="reader" data-month-reader>
   <header class="reader-bar" data-reader-bar>
     <div class="reader-bar__line">
-      <h1 class="reader-bar__date"><span class="reader-bar__date-long">{{ entryDay.label }}</span><span class="reader-bar__date-short">{{ entryDay.short }}</span></h1>
+      {# 0085-FEAT: no visible date in the bar (Entry shows it); the heading remains for screen readers. #}
+      <h1 class="visually-hidden">{{ entryDay.label }}</h1>
       {# 0085-FEAT: previous month, previous day, up to the year, next day, next month (SVG chevrons; up is an arrow). #}
       <nav class="reader-nav" aria-label="Calendar navigation">
         {% if hasPreviousMonth %}<a rel="prev" href="{{ previousMonth.url }}" aria-label="Previous month, {{ previousMonth.label }}" title="{{ previousMonth.label }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11.5 6l-6 6 6 6M18.5 6l-6 6 6 6"/></svg></a>{% else %}<span></span>{% endif %}
