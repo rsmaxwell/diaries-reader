@@ -10,7 +10,7 @@ document.documentElement.classList.add('js');
   // shown briefly when a page opens. Keep in step with the @media rules in diaries.css.
   const overlayQuery = window.matchMedia('(max-width: 68.6875rem) and (pointer: coarse), '
       + '(max-width: 68.6875rem) and (max-height: 30rem)');
-  const createAutoHideBar = ({ root, bar, menu }) => {
+  const createAutoHideBar = ({ root, bar, menu, active = () => overlayQuery.matches }) => {
     let timer = null;
     const show = () => {
       root.classList.add('is-chrome-visible');
@@ -20,7 +20,7 @@ document.documentElement.classList.add('js');
       }, 4000);
     };
     const toggle = () => {
-      if (!overlayQuery.matches) return;
+      if (!active()) return;
       if (root.classList.contains('is-chrome-visible') && !menu?.open) {
         window.clearTimeout(timer);
         root.classList.remove('is-chrome-visible');
@@ -28,12 +28,12 @@ document.documentElement.classList.add('js');
         show();
       }
     };
-    bar.addEventListener('focusin', () => { if (overlayQuery.matches) show(); });
+    bar.addEventListener('focusin', () => { if (active()) show(); });
     if (menu) menu.addEventListener('toggle', () => {
       if (menu.open) { root.classList.add('is-chrome-visible'); window.clearTimeout(timer); }
-      else if (overlayQuery.matches) show();
+      else if (active()) show();
     });
-    return { show, toggle, showBriefly: () => { if (overlayQuery.matches) show(); } };
+    return { show, toggle, showBriefly: () => { if (active()) show(); } };
   };
   // A tap (not a drag or scroll) outside the bar and away from links and buttons.
   const onPlainTap = (area, ignore, handler) => {
@@ -877,11 +877,36 @@ document.documentElement.classList.add('js');
   const initialiseSiteBar = () => {
     if (document.querySelector('[data-month-reader]')) return;
     const bar = document.querySelector('.site-bar');
-    if (!bar) return;
-    const chrome = createAutoHideBar({ root: document.body, bar, menu: bar.querySelector('details.menu') });
+    const main = document.querySelector('main');
+    if (!bar || !main) return;
+    const body = document.body;
+    // The bar stays in place when the page's content fits on the screen below it; it only
+    // hides (bar-auto) when space is short, under the same conditions as the reader.
+    const contentFits = () => {
+      const wasAuto = body.classList.contains('bar-auto');
+      body.classList.remove('bar-auto');
+      const last = main.lastElementChild || main;
+      const bottom = last.getBoundingClientRect().bottom + window.scrollY;
+      if (wasAuto) body.classList.add('bar-auto');
+      return bottom <= window.innerHeight;
+    };
+    const update = () => {
+      const auto = overlayQuery.matches && !contentFits();
+      body.classList.toggle('bar-auto', auto);
+      return auto;
+    };
+    const chrome = createAutoHideBar({ root: body, bar, menu: bar.querySelector('details.menu'),
+      active: () => body.classList.contains('bar-auto') });
     onPlainTap(document, target => bar.contains(target) || Boolean(target.closest('[data-install-hint]')),
       () => chrome.toggle());
-    chrome.showBriefly();
+    let pending = 0;
+    const schedule = () => {
+      window.cancelAnimationFrame(pending);
+      pending = window.requestAnimationFrame(update);
+    };
+    window.addEventListener('resize', schedule);
+    overlayQuery.addEventListener?.('change', schedule);
+    if (update()) chrome.showBriefly();
   };
 
   initialiseMonthReader();

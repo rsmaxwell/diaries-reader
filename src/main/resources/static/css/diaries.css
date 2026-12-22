@@ -45,6 +45,8 @@ button, select { font: inherit; }
 /* 0085-FEAT: equal-width columns, as many as fit (about 10rem each), filled top to bottom
    (e.g. Jan–Jun | Jul–Dec on a phone; Jan–Apr | May–Aug | Sep–Dec when wider). */
 .card-list--columns { display: block; column-width: 10rem; column-gap: 1rem; margin: 0; }
+/* 0085-FEAT: equal-width cells, as many per row as fit, filled row by row. */
+.card-list--grid { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); margin: 0; }
 .card-link.is-disabled { color: var(--muted); background: transparent; border-style: dashed; opacity: .55; cursor: default; }
 .card-list--columns li { break-inside: avoid; margin-bottom: 1rem; }
 .card-link { display: block; padding: 1.1rem; border: 1px solid var(--line); border-radius: .35rem; background: var(--surface); font-size: 1.15rem; text-decoration: none; }
@@ -359,12 +361,17 @@ body.reader-page { height: 100dvh; overflow: hidden; }
 .install-hint__close { flex: 0 0 auto; width: 40px; height: 40px; margin: -.25rem 0 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 20px; background: transparent; color: var(--muted); cursor: pointer; }
 .install-hint__close:hover { background: var(--selected); }
 
-/* 0085-FEAT: the other pages' site bar hides and shows exactly like the reader's bar
-   (same conditions as overlayQuery in diaries.js). */
+/* 0085-FEAT: the other pages' site bar hides and shows like the reader's bar, but only when
+   the page's content would not fit on the screen with the bar shown (diaries.js sets bar-auto). */
+body.site-page.bar-auto .site-bar { position: fixed; z-index: 50; left: 0; right: 0; top: 0; box-shadow: 0 2px 8px rgba(0, 0, 0, .08); transform: translateY(-100%); transition: transform .2s ease; }
+body.site-page.bar-auto.is-chrome-visible .site-bar { transform: none; }
+body.site-page.bar-auto .page-shell { padding-top: calc(1.25rem + env(safe-area-inset-top)); }
+/* Calendar pages on small screens: tighter spacing, so they fit with the bar shown more often. */
 @media (max-width: 68.6875rem) and (pointer: coarse), (max-width: 68.6875rem) and (max-height: 30rem) {
-  .js body.site-page .site-bar { position: fixed; z-index: 50; left: 0; right: 0; top: 0; box-shadow: 0 2px 8px rgba(0, 0, 0, .08); transform: translateY(-100%); transition: transform .2s ease; }
-  .js body.site-page.is-chrome-visible .site-bar { transform: none; }
-  .js body.site-page .page-shell { padding-top: calc(1.25rem + env(safe-area-inset-top)); }
+  body.site-page .page-shell { padding-top: 1.25rem; padding-bottom: 1.25rem; }
+  .card-list--columns li { margin-bottom: .75rem; }
+  .card-list--grid { gap: .75rem; }
+  .card-list--columns .card-link, .card-list--grid .card-link { padding: .8rem 1rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

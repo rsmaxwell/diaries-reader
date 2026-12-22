@@ -7,7 +7,11 @@
   {% if hasNextYear %}<a href="{{ nextYear.url }}" aria-label="Next year, {{ nextYear.label }}" title="{{ nextYear.label }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></a>{% else %}<span></span>{% endif %}
 </nav>{% endblock %}
 {% block content %}
-{% if hasPreamble %}<nav aria-label="Preamble"><ul class="card-list card-list--columns"><li><a class="card-link" href="{{ preambleUrl }}">Preamble</a></li></ul></nav>{% endif %}
-{% if months is not empty %}<nav aria-label="Months in {{ year }}"><h2>Months</h2><ul class="card-list card-list--columns">{% for month in months %}<li>{% if month.enabled %}<a class="card-link" href="{{ month.url }}">{{ month.label }}</a>{% else %}<span class="card-link is-disabled" aria-disabled="true">{{ month.label }}</span>{% endif %}</li>{% endfor %}</ul></nav>{% endif %}
-{% if hasEpilogue %}<nav aria-label="Epilogue"><ul class="card-list card-list--columns"><li><a class="card-link" href="{{ epilogueUrl }}">Epilogue</a></li></ul></nav>{% endif %}
+{# 0085-FEAT: one grid, filled row by row: Preamble, January … December, Epilogue. Entries that do
+   not exist are shown greyed out (not links). #}
+<nav aria-label="{{ year }}"><ul class="card-list card-list--grid">
+  <li>{% if hasPreamble %}<a class="card-link" href="{{ preambleUrl }}">Preamble</a>{% else %}<span class="card-link is-disabled" aria-disabled="true">Preamble</span>{% endif %}</li>
+  {% for month in months %}<li>{% if month.enabled %}<a class="card-link" href="{{ month.url }}">{{ month.label }}</a>{% else %}<span class="card-link is-disabled" aria-disabled="true">{{ month.label }}</span>{% endif %}</li>{% endfor %}
+  <li>{% if hasEpilogue %}<a class="card-link" href="{{ epilogueUrl }}">Epilogue</a>{% else %}<span class="card-link is-disabled" aria-disabled="true">Epilogue</span>{% endif %}</li>
+</ul></nav>
 {% endblock %}

@@ -214,7 +214,9 @@ class WebServerTest {
             String year2026 = get(server, "/reader/2026").body();
             assertThat(year2026).contains("<h1 class=\"site-title\">2026</h1>",
                     "href=\"/reader/2027\" aria-label=\"Next year, 2027\"",
-                    "href=\"/reader\" aria-label=\"Up to calendar years\"", "card-list card-list--columns")
+                    "href=\"/reader\" aria-label=\"Up to calendar years\"", "card-list card-list--grid",
+                    "<span class=\"card-link is-disabled\" aria-disabled=\"true\">Epilogue</span>")
+                    .doesNotContain("<h2>Months</h2>")
                     .doesNotContain("Previous year", "class=\"breadcrumbs\"", "site-footer", "Historical entry year");
             assertThat(get(server, "/reader/2027").body()).contains("aria-label=\"Previous year, 2026\"")
                     .doesNotContain("Next year");
