@@ -1,8 +1,13 @@
 {% extends "layouts/base.peb" %}
+{# 0085-FEAT: the year is the bar's title; ‹ previous year, ↑ calendar years, › next year. #}
+{% block barTitle %}<h1 class="site-title">{{ year }}</h1>{% endblock %}
+{% block barNav %}<nav class="reader-nav" aria-label="Calendar navigation">
+  {% if hasPreviousYear %}<a href="{{ previousYear.url }}" aria-label="Previous year, {{ previousYear.label }}" title="{{ previousYear.label }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg></a>{% else %}<span></span>{% endif %}
+  <a href="{{ yearsUrl }}" aria-label="Up to calendar years" title="Calendar years"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M6 11l6-6 6 6"/></svg></a>
+  {% if hasNextYear %}<a href="{{ nextYear.url }}" aria-label="Next year, {{ nextYear.label }}" title="{{ nextYear.label }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></a>{% else %}<span></span>{% endif %}
+</nav>{% endblock %}
 {% block content %}
-<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="{{ yearsUrl }}">Calendar years</a> / {{ year }}</nav>
-<header class="page-heading"><p class="eyebrow">Historical entry year</p><h1>{{ year }}</h1></header>
-{% if hasPreamble %}<nav aria-label="Preamble"><ul class="card-list"><li><a class="card-link" href="{{ preambleUrl }}">Preamble</a></li></ul></nav>{% endif %}
-{% if months is not empty %}<nav aria-label="Months in {{ year }}"><h2>Months</h2><ul class="card-list">{% for month in months %}<li><a class="card-link" href="{{ month.url }}">{{ month.label }}</a></li>{% endfor %}</ul></nav>{% endif %}
-{% if hasEpilogue %}<nav aria-label="Epilogue"><ul class="card-list"><li><a class="card-link" href="{{ epilogueUrl }}">Epilogue</a></li></ul></nav>{% endif %}
+{% if hasPreamble %}<nav aria-label="Preamble"><ul class="card-list card-list--columns"><li><a class="card-link" href="{{ preambleUrl }}">Preamble</a></li></ul></nav>{% endif %}
+{% if months is not empty %}<nav aria-label="Months in {{ year }}"><h2>Months</h2><ul class="card-list card-list--columns">{% for month in months %}<li>{% if month.enabled %}<a class="card-link" href="{{ month.url }}">{{ month.label }}</a>{% else %}<span class="card-link is-disabled" aria-disabled="true">{{ month.label }}</span>{% endif %}</li>{% endfor %}</ul></nav>{% endif %}
+{% if hasEpilogue %}<nav aria-label="Epilogue"><ul class="card-list card-list--columns"><li><a class="card-link" href="{{ epilogueUrl }}">Epilogue</a></li></ul></nav>{% endif %}
 {% endblock %}

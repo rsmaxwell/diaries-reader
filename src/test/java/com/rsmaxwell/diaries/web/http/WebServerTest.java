@@ -210,6 +210,24 @@ class WebServerTest {
                     .contains("class=\"card-link\" href=\"/reader/2027/epilogue\">Epilogue</a>")
                     .doesNotContain("/reader/2027/preamble");
             assertThat(get(server, "/reader/2026/preamble").body()).contains("Year preamble", "fragment-88");
+            // 0085-FEAT: the year is the bar title, with ‹ ↑ › year navigation; no breadcrumbs or footer.
+            String year2026 = get(server, "/reader/2026").body();
+            assertThat(year2026).contains("<h1 class=\"site-title\">2026</h1>",
+                    "href=\"/reader/2027\" aria-label=\"Next year, 2027\"",
+                    "href=\"/reader\" aria-label=\"Up to calendar years\"", "card-list card-list--columns")
+                    .doesNotContain("Previous year", "class=\"breadcrumbs\"", "site-footer", "Historical entry year");
+            assertThat(get(server, "/reader/2027").body()).contains("aria-label=\"Previous year, 2026\"")
+                    .doesNotContain("Next year");
+            assertThat(get(server, "/reader/2026/preamble").body())
+                    .contains("<h1 class=\"site-title\">2026<span class=\"visually-hidden\"> Preamble</span></h1>",
+                            "href=\"/reader/2026\" aria-label=\"Up to 2026\"")
+                    .doesNotContain("class=\"breadcrumbs\"", "Historical year", "site-footer");
+            assertThat(get(server, "/reader/").body()).contains("card-list card-list--columns")
+                    .doesNotContain("Calendar archive", "site-footer");
+            // 0085-FEAT: all twelve months shown; months without entries disabled.
+            assertThat(year2026).contains("<span class=\"card-link is-disabled\" aria-disabled=\"true\">January</span>",
+                    "<span class=\"card-link is-disabled\" aria-disabled=\"true\">December</span>")
+                    .doesNotContain("href=\"/reader/2026/01\"");
             assertThat(get(server, "/reader/2027/epilogue").body()).contains("Annual-only");
             assertThat(get(server, "/reader/2026/09").body()).doesNotContain("Year preamble");
             assertThat(get(server, "/reader/2027/01").statusCode()).isEqualTo(404);

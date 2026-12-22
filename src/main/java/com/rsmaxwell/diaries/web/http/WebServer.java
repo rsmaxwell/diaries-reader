@@ -194,8 +194,17 @@ public final class WebServer implements AutoCloseable {
     private void renderCalendarIndex(Context ctx, boolean head) {
         if (!requireReady(ctx, head)) return;
         ProjectionSnapshot snapshot = projection.snapshot();
-        List<Map<String, Object>> years = snapshot.calendarYears().stream()
-                .map(year -> link(Integer.toString(year), urls.year(year))).toList();
+        // 0085-FEAT: every year from the first to the last; years without entries are
+        // shown but disabled.
+        List<Integer> published = snapshot.calendarYears().stream().sorted().toList();
+        List<Map<String, Object>> years = new ArrayList<>();
+        if (!published.isEmpty()) {
+            for (int year = published.get(0); year <= published.get(published.size() - 1); year++) {
+                Map<String, Object> item = link(Integer.toString(year), urls.year(year));
+                item.put("enabled", published.contains(year));
+                years.add(item);
+            }
+        }
         Map<String, Object> model = commonModel(config.site().title(), ctx);
         model.put("years", years);
         model.put("empty", years.isEmpty());
@@ -211,9 +220,16 @@ public final class WebServer implements AutoCloseable {
             renderNotFound(ctx, "Year not found", head);
             return;
         }
-        List<Map<String, Object>> months = snapshot.monthsForYear(year).stream()
-                .map(month -> link(month.getMonth().getDisplayName(TextStyle.FULL, config.site().locale()),
-                        urls.calendarMonth(month))).toList();
+        // 0085-FEAT: all twelve months; months without entries are shown but disabled.
+        List<YearMonth> publishedMonths = snapshot.monthsForYear(year);
+        List<Map<String, Object>> months = new ArrayList<>();
+        for (java.time.Month m : java.time.Month.values()) {
+            YearMonth month = YearMonth.of(year, m);
+            Map<String, Object> item = link(m.getDisplayName(TextStyle.FULL, config.site().locale()),
+                    urls.calendarMonth(month));
+            item.put("enabled", publishedMonths.contains(month));
+            months.add(item);
+        }
         Map<String, Object> model = commonModel(Integer.toString(year), ctx);
         model.put("year", year);
         model.put("months", months);
@@ -221,6 +237,15 @@ public final class WebServer implements AutoCloseable {
         model.put("epilogueUrl", urls.annualSection(year, "epilogue"));
         model.put("hasPreamble", !snapshot.annualFragments(year, FragmentPlacement.PREAMBLE).isEmpty());
         model.put("hasEpilogue", !snapshot.annualFragments(year, FragmentPlacement.EPILOGUE).isEmpty());
+        // 0085-FEAT: previous/next year for the bar's navigation.
+        List<Integer> allYears = snapshot.calendarYears().stream().sorted().toList();
+        int yearIndex = allYears.indexOf(year);
+        model.put("hasPreviousYear", yearIndex > 0);
+        model.put("hasNextYear", yearIndex >= 0 && yearIndex + 1 < allYears.size());
+        model.put("previousYear", yearIndex > 0
+                ? link(Integer.toString(allYears.get(yearIndex - 1)), urls.year(allYears.get(yearIndex - 1))) : null);
+        model.put("nextYear", yearIndex >= 0 && yearIndex + 1 < allYears.size()
+                ? link(Integer.toString(allYears.get(yearIndex + 1)), urls.year(allYears.get(yearIndex + 1))) : null);
         renderSnapshot(ctx, "year.peb", model, snapshot, "year-" + year, head);
     }
 
@@ -426,6 +451,7 @@ public final class WebServer implements AutoCloseable {
         Map<String, Object> model = commonModel(year + " " + placement.name().toLowerCase(), ctx);
         model.put("year", year);
         model.put("section", placement == FragmentPlacement.PREAMBLE ? "Preamble" : "Epilogue");
+        model.put("yearUrl", urls.year(year));
         model.put("fragments", annualFragmentViews(fragments, snapshot));
         renderSnapshot(ctx, "annual-section.peb", model, snapshot,
                 "annual-" + year + "-" + placement, head);

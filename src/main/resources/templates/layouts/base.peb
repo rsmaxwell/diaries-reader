@@ -21,7 +21,8 @@
   {% block header %}
   <header class="site-bar">
     <div class="site-bar__inner">
-      <a class="site-title" href="{{ homeUrl }}">{{ siteTitle }}</a>
+      {% block barTitle %}<a class="site-title" href="{{ homeUrl }}">{{ siteTitle }}</a>{% endblock %}
+      {% block barNav %}{% endblock %}
       <details class="menu">
         <summary class="menu__button" aria-label="Menu">{% include "partials/menu-icon.peb" %}</summary>
         <div class="menu__panel">
@@ -35,11 +36,8 @@
   <main id="main-content" class="{% block mainClass %}page-shell{% endblock %}">
     {% block content %}{% endblock %}
   </main>
-  {% block footer %}
-  <footer class="site-footer">
-    <p>Read-only diary archive · version {{ version }}</p>
-  </footer>
-  {% endblock %}
+  {# 0085-FEAT: no footer; the version is in the ⋯ menu. #}
+  {% block footer %}{% endblock %}
   {# 0085-FEAT: shown by the script only in Safari on iPhone/iPad or Chrome on Android, when not
      opened from the Home Screen; the script shows the matching set of steps. #}
   <aside class="install-hint" data-install-hint aria-label="Install Diaries" hidden>

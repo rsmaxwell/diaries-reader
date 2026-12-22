@@ -4,6 +4,52 @@ document.documentElement.classList.add('js');
   const number = (value) => Number.parseFloat(value);
   const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
 
+  // 0085-FEAT: one rule and one behaviour for every page's top bar. Below the wide
+  // limit on a touch screen, or on a short screen, the bar is hidden; a tap shows it
+  // for about 4 s, it stays while its menu is open or it has keyboard focus, and it is
+  // shown briefly when a page opens. Keep in step with the @media rules in diaries.css.
+  const overlayQuery = window.matchMedia('(max-width: 68.6875rem) and (pointer: coarse), '
+      + '(max-width: 68.6875rem) and (max-height: 30rem)');
+  const createAutoHideBar = ({ root, bar, menu }) => {
+    let timer = null;
+    const show = () => {
+      root.classList.add('is-chrome-visible');
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (!menu?.open) root.classList.remove('is-chrome-visible');
+      }, 4000);
+    };
+    const toggle = () => {
+      if (!overlayQuery.matches) return;
+      if (root.classList.contains('is-chrome-visible') && !menu?.open) {
+        window.clearTimeout(timer);
+        root.classList.remove('is-chrome-visible');
+      } else {
+        show();
+      }
+    };
+    bar.addEventListener('focusin', () => { if (overlayQuery.matches) show(); });
+    if (menu) menu.addEventListener('toggle', () => {
+      if (menu.open) { root.classList.add('is-chrome-visible'); window.clearTimeout(timer); }
+      else if (overlayQuery.matches) show();
+    });
+    return { show, toggle, showBriefly: () => { if (overlayQuery.matches) show(); } };
+  };
+  // A tap (not a drag or scroll) outside the bar and away from links and buttons.
+  const onPlainTap = (area, ignore, handler) => {
+    let start = null;
+    area.addEventListener('pointerdown', event => {
+      start = ignore(event.target) ? null : { x: event.clientX, y: event.clientY, time: event.timeStamp };
+    });
+    area.addEventListener('pointerup', event => {
+      const begun = start;
+      start = null;
+      if (!begun || event.target.closest('a, button, summary, input, select, label, details[open]')) return;
+      if (Math.hypot(event.clientX - begun.x, event.clientY - begun.y) < 10
+          && event.timeStamp - begun.time < 300) handler(event);
+    });
+  };
+
   const initialiseCatalogueMedia = () => {
     document.querySelectorAll('.fragment-media__image').forEach(mediaImage => {
       if (mediaImage.dataset.mediaLoadHandlers === 'true') return;
@@ -82,17 +128,13 @@ document.documentElement.classList.add('js');
     const dots = Array.from(reader.querySelectorAll('[data-dot]'));
     const menu = reader.querySelector('[data-reader-menu]');
     const wideQuery = window.matchMedia('(min-width: 68.75rem)');
-    // 0085-FEAT: one panel at a time on a touch screen (or a short screen): no bars;
-    // dots show the panel and a tap shows the bar and footer for a few seconds.
-    // Keep in step with the matching @media rule in diaries.css.
-    const overlayQuery = window.matchMedia('(max-width: 68.6875rem) and (pointer: coarse), '
-        + '(max-width: 68.6875rem) and (max-height: 30rem)');
+    // 0085-FEAT: one panel at a time on a touch screen (or a short screen): the bar
+    // hides (shared createAutoHideBar) and dots show the panel.
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const isPager = () => !wideQuery.matches;
     const panelIndex = (name) => panels.findIndex(item => item.dataset.panel === name);
     let currentPanel = Math.max(0, panelIndex('entry'));
     let gesture = null;
-    let chromeTimer = null;
     let pendingTap = null;
     let lastTap = null;
     const markPanel = (index) => {
@@ -142,22 +184,8 @@ document.documentElement.classList.add('js');
       }
       gesture = null;
     };
-    const showChrome = () => {
-      reader.classList.add('is-chrome-visible');
-      window.clearTimeout(chromeTimer);
-      chromeTimer = window.setTimeout(() => {
-        if (!menu?.open) reader.classList.remove('is-chrome-visible');
-      }, 4000);
-    };
-    const toggleChrome = () => {
-      if (!overlayQuery.matches) return;
-      if (reader.classList.contains('is-chrome-visible') && !menu?.open) {
-        window.clearTimeout(chromeTimer);
-        reader.classList.remove('is-chrome-visible');
-      } else {
-        showChrome();
-      }
-    };
+    const chrome = createAutoHideBar({ root: reader, bar: reader.querySelector('[data-reader-bar]'), menu });
+    const toggleChrome = chrome.toggle;
     // A single tap on the image shows or hides the bar (short screens); a
     // double tap switches between the whole page and a closer view.
     const handleSourceTap = (x, y, time) => {
@@ -224,13 +252,6 @@ document.documentElement.classList.add('js');
         tapStart = null;
       });
     }
-    // Keyboard users reaching the bar or footer see them.
-    reader.querySelectorAll('[data-reader-bar]').forEach(element =>
-      element.addEventListener('focusin', () => { if (overlayQuery.matches) showChrome(); }));
-    if (menu) menu.addEventListener('toggle', () => {
-      if (menu.open) { reader.classList.add('is-chrome-visible'); window.clearTimeout(chromeTimer); }
-      else if (overlayQuery.matches) showChrome();
-    });
     let page = { width: 1, height: 1 };
     let view = { x: 0, y: 0, width: 1, height: 1 };
     let selectedIndex = Math.max(0, fragments.findIndex(item => item.classList.contains('is-selected')));
@@ -765,7 +786,7 @@ document.documentElement.classList.add('js');
     renderFitButtons();
     applyFit(metadata(fragments[selectedIndex]));
     showPanel(currentPanel, false);
-    if (overlayQuery.matches) showChrome(); // briefly, so the bar is known to be there
+    chrome.showBriefly(); // so the bar is known to be there
     const monthPanel = panels[panelIndex('month')];
     const currentDay = monthPanel?.querySelector('.month-day.is-current');
     if (monthPanel && currentDay) {
@@ -851,7 +872,20 @@ document.documentElement.classList.add('js');
     });
   };
 
+  // 0085-FEAT: the other pages (calendar index, year, preamble/epilogue, about, errors)
+  // use the same auto-hiding bar as the reader.
+  const initialiseSiteBar = () => {
+    if (document.querySelector('[data-month-reader]')) return;
+    const bar = document.querySelector('.site-bar');
+    if (!bar) return;
+    const chrome = createAutoHideBar({ root: document.body, bar, menu: bar.querySelector('details.menu') });
+    onPlainTap(document, target => bar.contains(target) || Boolean(target.closest('[data-install-hint]')),
+      () => chrome.toggle());
+    chrome.showBriefly();
+  };
+
   initialiseMonthReader();
+  initialiseSiteBar();
   initialiseLegacySourcePage();
   initialiseInstallHint();
 })();

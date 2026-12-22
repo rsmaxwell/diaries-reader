@@ -1,6 +1,9 @@
 {% extends "layouts/base.peb" %}
+{# 0085-FEAT: the year is the bar's title; ↑ goes up to the year. #}
+{% block barTitle %}<h1 class="site-title">{{ year }}<span class="visually-hidden"> {{ section }}</span></h1>{% endblock %}
+{% block barNav %}<nav class="reader-nav" aria-label="Calendar navigation">
+  <a href="{{ yearUrl }}" aria-label="Up to {{ year }}" title="{{ year }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M6 11l6-6 6 6"/></svg></a>
+</nav>{% endblock %}
 {% block content %}
-<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="{{ yearsUrl }}">Calendar years</a> / <a href="{{ yearsUrl }}{{ year }}">{{ year }}</a> / {{ section }}</nav>
-<header class="page-heading"><p class="eyebrow">Historical year {{ year }}</p><h1>{{ section }}</h1></header>
 {% for fragment in fragments %}{% include "annual-fragment.peb" %}{% endfor %}
 {% endblock %}
