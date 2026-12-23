@@ -318,6 +318,20 @@ class WebServerTest {
 
 
     @Test
+    void servesTheLastCompleteSnapshotWhileANewReplayIsPending() throws Exception {
+        // 0094-DEF: a withdrawn manifest (e.g. Responder restart) no longer takes the pages offline.
+        try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
+            server.start();
+            projection.acceptManifest(null).join();
+            assertThat(projection.status().ready()).isFalse();
+            assertThat(get(server, "/reader/health/ready").statusCode()).isEqualTo(503);
+            HttpResponse<String> page = get(server, "/reader/2026/09");
+            assertThat(page.statusCode()).isEqualTo(200);
+            assertThat(page.body()).doesNotContain("projection is synchronising");
+        }
+    }
+
+    @Test
     void distinguishesProcessLivenessFromProjectionReadiness() throws Exception {
         try (ProjectionService projection = new ProjectionService(Duration.ofSeconds(2));
                 WebServer server = server(projection)) {

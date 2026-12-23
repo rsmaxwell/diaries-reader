@@ -87,12 +87,17 @@ Startup and reconnect each create a new empty staging generation. Once every
 subscription is acknowledged and the distinct received topic counts match all
 five counts in the latest valid manifest, one immutable snapshot is swapped
 atomically. A malformed canonical publication counts as received but is not
-accepted as an object. The replay timeout reports failure, never readiness.
+accepted as an object. The replay timeout reports failure, never readiness; since
+0094-DEF it is not final — the replay keeps waiting, and a manifest and data that
+arrive later (for example after a long Responder outage) still complete it.
 Manifest invalidation while ready stages subsequent changes until a valid
 replacement manifest matches; it does not require an MQTT reconnect.
-Counts are not proof of exact topic identity or payload consistency. Public content stays unavailable
-with HTTP 503 while replaying, disconnected or failed. This prevents entities
-deleted while the service was offline from surviving reconnection.
+Counts are not proof of exact topic identity or payload consistency. Until the first
+generation completes, public content returns HTTP 503. After that (0094-DEF), while a
+new generation is replaying, disconnected or overdue, pages keep being served from the
+last complete snapshot; nothing from the incomplete generation is shown, and changes
+made meanwhile (including deletions) appear when the new generation swaps in.
+`/health/ready` stays 503 until then.
 
 ## HTTP routes
 
@@ -148,8 +153,9 @@ The stored relative path is validated before encoding. Real `/` separators are
 preserved, while every segment is encoded exactly once; persisted percent
 sequences are treated literally rather than decoded into path syntax.
 
-`/health/live` reports process/HTTP health. `/health/ready` is 200 only after a
-complete projection generation is available; otherwise it returns 503. Health
+`/health/live` reports process/HTTP health. `/health/ready` is 200 only while the
+current projection generation is complete; otherwise it returns 503 (pages may still be
+served from the last complete snapshot). Health
 and HTML output contain counts and build metadata, never MQTT credentials or
 fragment content diagnostics.
 
@@ -274,8 +280,9 @@ The 0051-compatible production public reader image is `rsmaxwell/diaries-web:0.0
 
   Use this repair only when `bin` is absent and the remaining contents are
   generated dependency JARs. Investigate other contents before replacing them.
-- Persistent 503: inspect `/health/ready`, broker reachability, credentials,
-  ACL filters and retained replay timeout.
+- Persistent 503 / readiness DOWN: inspect `/health/ready` (a reason starting
+  "retained replay timed out; still waiting" means the manifest has not returned),
+  broker reachability, credentials and ACL filters.
 - Missing fragment: inspect relationship counts and confirm its marquee, page
   and diary retained objects all exist with matching IDs.
 - Stale object after reconnect: readiness must remain false until a fresh empty

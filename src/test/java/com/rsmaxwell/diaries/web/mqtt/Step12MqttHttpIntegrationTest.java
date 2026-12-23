@@ -159,7 +159,7 @@ class Step12MqttHttpIntegrationTest {
                             .contains("data-media-state=\"AVAILABLE\"", "Late catalogue image");
 
                     // Restart the non-persistent broker. The active generation remains available
-                    // internally while the reader is disconnected/replaying, but HTTP stays 503.
+                    // while the reader is disconnected/replaying (0094-DEF: HTTP keeps serving it).
                     // Publish a changed retained generation before replay quiet completion.
                     long generationBeforeReconnect = projection.snapshot().generation();
                     assertThat(projection.snapshot().imageById(60)).isPresent();
@@ -179,7 +179,8 @@ class Step12MqttHttpIntegrationTest {
                     assertThat(projection.status().ready()).isFalse();
                     assertThat(projection.snapshot().generation()).isEqualTo(generationBeforeReconnect);
                     assertThat(projection.snapshot().imageById(60)).isPresent();
-                    assertThat(http(web, "/2026/09/06/50").statusCode()).isEqualTo(503);
+                    // The new generation is not complete yet: fragment 50 is not served from it.
+                    assertThat(http(web, "/2026/09/06/50").statusCode()).isEqualTo(404);
 
                     retain(publisher, "diaries/manifest", ManifestFixture.counts(1, 1, 1, 0, 1));
                     await().atMost(Duration.ofSeconds(12)).until(() -> projection.status().ready());

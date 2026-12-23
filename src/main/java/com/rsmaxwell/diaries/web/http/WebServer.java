@@ -788,6 +788,9 @@ public final class WebServer implements AutoCloseable {
     private boolean requireReady(Context ctx, boolean head) {
         ProjectionStatus status = projection.status();
         if (status.ready()) return true;
+        // 0094-DEF: while a new replay is pending (Responder restart, reconnect, overdue replay), keep
+        // serving the last complete snapshot. Generation 0 means no replay has ever completed.
+        if (projection.snapshot().generation() > 0) return true;
         ctx.header("Retry-After", "3");
         Map<String, Object> model = commonModel("Temporarily unavailable", ctx);
         model.put("reason", "The diary projection is synchronising. Please try again shortly.");

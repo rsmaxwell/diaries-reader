@@ -68,17 +68,43 @@ class ManifestReadinessTest {
             assertThat(service.snapshot().imageCount()).isEqualTo(1);
         }
     }
-    @Test void timeoutNeverPublishesLateDataIntoActiveSnapshot() {
+    /** 0094-DEF (replaces the 0064 test that kept a timed-out replay failed for ever). */
+    @Test void timeoutKeepsLateDataOutOfActiveSnapshotUntilTheManifestMatches() {
         try (var service = new ProjectionService(Duration.ofMillis(200))) {
             service.beginReplay(false).join();
             service.subscriptionsAcknowledged().join();
             await().atMost(Duration.ofSeconds(3)).until(() ->
                     service.snapshot().sourceConnectionState() == SourceConnectionState.FAILED);
+            assertThat(service.status().reason()).contains("timed out; still waiting");
             service.acceptManifest(counts(0, 0, 0, 0, 1)).join();
-            service.accept(image(60)).join();
             assertThat(service.status().ready()).isFalse();
             assertThat(service.snapshot().sourceConnectionState()).isEqualTo(SourceConnectionState.FAILED);
             assertThat(service.snapshot().imageCount()).isZero();
+            service.accept(image(60)).join();
+            assertThat(service.status().ready()).isTrue();
+            assertThat(service.snapshot().sourceConnectionState()).isEqualTo(SourceConnectionState.READY);
+            assertThat(service.snapshot().imageCount()).isEqualTo(1);
+        }
+    }
+    /** 0094-DEF: the Responder is down longer than the timeout, then republishes its manifest. */
+    @Test void recoversWhenTheManifestReturnsAfterAnInvalidationTimedOut() {
+        try (var service = new ProjectionService(Duration.ofMillis(200))) {
+            service.beginReplay(false).join();
+            service.subscriptionsAcknowledged().join();
+            service.accept(image(60)).join();
+            service.acceptManifest(counts(0, 0, 0, 0, 1)).join();
+            assertThat(service.status().ready()).isTrue();
+            long generation = service.snapshot().generation();
+            service.acceptManifest(null).join();
+            assertThat(service.status().ready()).isFalse();
+            await().atMost(Duration.ofSeconds(3)).until(() ->
+                    service.snapshot().sourceConnectionState() == SourceConnectionState.FAILED);
+            assertThat(service.snapshot().imageCount()).isEqualTo(1);
+            service.acceptManifest(counts(0, 0, 0, 0, 1)).join();
+            assertThat(service.status().ready()).isTrue();
+            assertThat(service.status().reason()).isEqualTo("ready");
+            assertThat(service.snapshot().generation()).isGreaterThan(generation);
+            assertThat(service.snapshot().imageCount()).isEqualTo(1);
         }
     }
 }

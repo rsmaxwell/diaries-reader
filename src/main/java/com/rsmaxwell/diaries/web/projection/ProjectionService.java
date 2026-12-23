@@ -32,6 +32,8 @@ public final class ProjectionService implements AutoCloseable {
     private RetainedTopicMembership membership;
     private String topicPrefix = "diaries";
     private ScheduledFuture<?> timeoutFuture;
+    /** 0094-DEF: the current replay passed its timeout but keeps waiting for a matching manifest. */
+    private boolean replayOverdue;
     private volatile boolean closed;
 
     public ProjectionService(Duration replayTimeout) {
@@ -74,6 +76,7 @@ public final class ProjectionService implements AutoCloseable {
         return submit(() -> {
             ensureOpen();
             replayEpoch++;
+            replayOverdue = false;
             staging = new MutableProjectionState();
             topicPrefix = prefix;
             membership = new RetainedTopicMembership(prefix);
@@ -139,6 +142,7 @@ public final class ProjectionService implements AutoCloseable {
                 staging.images.putAll(active.images);
                 staging.invalidImageIds.addAll(active.invalidImageIds);
                 replayEpoch++;
+                replayOverdue = false;
                 ProjectionStatus previous = status.get();
                 status.set(new ProjectionStatus(true, subscriptionsAcknowledged, false,
                         "manifest invalidated", replayEpoch, Instant.now(), previous.lastAcceptedUpdateAt(),
@@ -301,7 +305,8 @@ public final class ProjectionService implements AutoCloseable {
     }
 
     private String replayProgress() {
-        return "retained replay: expected=" + (manifest == null ? "manifest unavailable" : manifest.counts())
+        return (replayOverdue ? "retained replay timed out; still waiting: " : "")
+                + "retained replay: expected=" + (manifest == null ? "manifest unavailable" : manifest.counts())
                 + ", received=" + membership.counts();
     }
 
@@ -312,6 +317,7 @@ public final class ProjectionService implements AutoCloseable {
         }
         active = staging;
         staging = null;
+        replayOverdue = false;
         generation++;
         cancelReplayTimers();
         ProjectionSnapshot next = ProjectionSnapshot.build(generation, active, SourceConnectionState.READY);
@@ -343,8 +349,11 @@ public final class ProjectionService implements AutoCloseable {
         if (closed || staging == null || epoch != replayEpoch) {
             return;
         }
-        String reason = "retained replay timed out: " + replayProgress();
-        staging = null;
+        // 0094-DEF: report the timeout but keep the staging state and the epoch, so a manifest and data
+        // that arrive later (e.g. a Responder that was down longer than the timeout) still complete this
+        // replay. Nothing reaches the active snapshot until the counts match (0064-DEF).
+        replayOverdue = true;
+        String reason = replayProgress();
         snapshot.set(ProjectionSnapshot.build(generation, active, SourceConnectionState.FAILED));
         ProjectionStatus previous = status.get();
         status.set(new ProjectionStatus(
@@ -357,7 +366,7 @@ public final class ProjectionService implements AutoCloseable {
                 previous.lastAcceptedUpdateAt(),
                 previous.invalidMessageCount(),
                 previous.tombstoneCount()));
-        log.warn("Retained replay generation {} timed out: {}", epoch, reason);
+        log.warn("Retained replay generation {} timed out; still waiting for a matching manifest: {}", epoch, reason);
     }
 
     private void cancelReplayTimers() {
