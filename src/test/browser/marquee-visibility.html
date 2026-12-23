@@ -28,9 +28,9 @@ const oldPreference = sessionStorage.getItem(key);
 sessionStorage.removeItem(key);
 const transcript = document.querySelector('.month-transcript');
 const catalogue = document.querySelector('#catalogue');
-for (const [id, pageId, hasMarquee, type] of [['1','a',false,'IMAGE'],['2','a',true,'MARQUEE'],['3','a',true,'MARQUEE'],['4','b',false,'MARQUEE'],['5','b',true,'MARQUEE'],['6','c',false,'IMAGE']]) {
+for (const [id, pageId, hasMarquee, hasImage] of [['1','a',false,true],['2','a',true,false],['3','a',true,false],['4','b',false,false],['5','b',true,false],['6','c',false,true]]) {
   const fragment = document.createElement('article');
-  Object.assign(fragment.dataset, {readerFragment:id,pageId,pageName:pageId,diaryName:'Fixture',imageUrl:'',pageWidth:'400',pageHeight:'400',hasMarquee:String(hasMarquee),fragmentType:type,marqueeX:'10',marqueeY:String(Number(id)*40),marqueeWidth:'100',marqueeHeight:'30',fragmentUrl:`/2026/09/01/${id}`,previousUrl:'',nextUrl:''});
+  Object.assign(fragment.dataset, {readerFragment:id,pageId,pageName:pageId,diaryName:'Fixture',imageUrl:'',pageWidth:'400',pageHeight:'400',hasMarquee:String(hasMarquee),hasImage:String(hasImage),marqueeX:'10',marqueeY:String(Number(id)*40),marqueeWidth:'100',marqueeHeight:'30',fragmentUrl:`/2026/09/01/${id}`,previousUrl:'',nextUrl:''});
   fragment.innerHTML = `<button data-fragment-selector="${id}">Fragment ${id}</button>`;
   transcript.append(fragment);
   if (hasMarquee) {

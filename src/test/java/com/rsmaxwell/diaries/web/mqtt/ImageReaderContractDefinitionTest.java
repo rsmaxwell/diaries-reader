@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rsmaxwell.diaries.web.model.FragmentItem;
-import com.rsmaxwell.diaries.web.model.FragmentType;
 import com.rsmaxwell.diaries.web.model.ImageItem;
 import com.rsmaxwell.diaries.web.projection.ProjectionEvent;
 import com.rsmaxwell.diaries.web.projection.ProjectionService;
@@ -42,9 +41,7 @@ class ImageReaderContractDefinitionTest {
         FragmentItem explicitNullItem = ((ProjectionEvent.UpsertFragment)
                 decoder.decode("diaries/fragments/50", explicitNull)).value();
 
-        assertThat(absentItem.type()).isEqualTo(FragmentType.IMAGE);
         assertThat(absentItem.imageId()).isNull();
-        assertThat(explicitNullItem.type()).isEqualTo(FragmentType.IMAGE);
         assertThat(explicitNullItem.imageId()).isNull();
         assertThat(explicitNullItem).isEqualTo(absentItem);
     }
@@ -53,7 +50,7 @@ class ImageReaderContractDefinitionTest {
     void rejectedLiveReplacementLeavesLastValidEntityUntouchedAndCountsTheRejection() {
         FragmentItem valid = new FragmentItem(
                 50, 0, 1829, 6, 26, BigDecimal.ONE, "valid",
-                22L, FragmentType.IMAGE, null, null);
+                22L, null, null);
 
         try (ProjectionService service = new ProjectionService(Duration.ofSeconds(2))) {
             service.beginReplay(false).join();

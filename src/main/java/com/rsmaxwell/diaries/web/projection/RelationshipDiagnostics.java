@@ -1,5 +1,6 @@
 package com.rsmaxwell.diaries.web.projection;
 
+/** 0093-CHG: one fragment kind, so the type-specific counts were removed. */
 public record RelationshipDiagnostics(
         int pagesWithoutDiary,
         int marqueesWithoutPage,
@@ -8,25 +9,8 @@ public record RelationshipDiagnostics(
         int fragmentsWithMissingPage,
         int fragmentPagesWithoutDiary,
         int fragmentsWithoutPage,
-        int fragmentsWithUnknownType,
-        int marqueeFragmentsWithoutMarquee,
-        int marqueeFragmentsWithImage,
-        int imageFragmentsWithMarquee,
-        int imageFragmentsWithoutImage,
         int imagesReferencedButMissing,
         int imagesReferencedButInvalid,
         int inconsistentFragmentMarqueeLinks,
-        int inconsistentFragmentMarqueePages,
-        int unsupportedImageFragments,
-        int legacyTypeFallbacks) {
-
-    /**
-     * Compatibility field retained for status/health consumers that still expect the
-     * pre-Step-6 diagnostic. IMAGE is now a supported projection type, so this value
-     * is deliberately always zero. Use the type-specific Image diagnostics instead.
-     */
-    @Deprecated(forRemoval = false)
-    public int unsupportedImageFragments() {
-        return unsupportedImageFragments;
-    }
+        int inconsistentFragmentMarqueePages) {
 }

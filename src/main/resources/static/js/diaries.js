@@ -302,7 +302,7 @@ document.documentElement.classList.add('js');
       pageWidth: number(fragment.dataset.pageWidth),
       pageHeight: number(fragment.dataset.pageHeight),
       hasMarquee: fragment.dataset.hasMarquee === 'true',
-      fragmentType: fragment.dataset.fragmentType || 'MARQUEE',
+      hasImage: fragment.dataset.hasImage === 'true',
       mediaState: fragment.dataset.mediaState || 'NOT_APPLICABLE',
       rectangle: {
         x: number(fragment.dataset.marqueeX),
@@ -317,11 +317,9 @@ document.documentElement.classList.add('js');
     currentPageId = metadata(fragments[selectedIndex]).pageId;
 
     const viewerMessageFor = (data) => {
-      if (data.hasMarquee || data.fragmentType === 'IMAGE') return '';
-      if (data.fragmentType === 'MARQUEE') {
-        return 'The source region is unavailable for this transcription.';
-      }
-      return 'No source region is available for this fragment type.';
+      // 0093-CHG: one fragment kind; an image fragment needs no source region.
+      if (data.hasMarquee || data.hasImage) return '';
+      return 'The source region is unavailable for this transcription.';
     };
 
     const renderViewerMessage = () => {

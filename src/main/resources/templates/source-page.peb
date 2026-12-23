@@ -35,13 +35,13 @@
       <article class="fragment"
                id="{{ fragment.anchor }}"
                data-transcript-fragment="{{ fragment.id }}"
-               data-fragment-type="{{ fragment.fragmentType }}" data-media-state="{{ fragment.mediaState }}">
+               data-has-image="{{ fragment.hasImage }}" data-media-state="{{ fragment.mediaState }}">
         <div class="fragment__heading">
           <h3><a href="{{ fragment.monthUrl }}">{{ fragment.date }}</a></h3>
           <button class="fragment__selector"
                   type="button"
                   data-fragment-selector="{{ fragment.id }}"
-                  aria-pressed="false">{% if fragment.hasMarquee %}Show on source page{% elseif fragment.fragmentType == "IMAGE" %}Show source page (no region){% else %}Select fragment{% endif %}</button>
+                  aria-pressed="false">{% if fragment.hasMarquee %}Show on source page{% elseif fragment.hasImage %}Show source page (no region){% else %}Select fragment{% endif %}</button>
         </div>
         <div class="fragment__content">{{ fragment.html | raw }}</div>
         {% if fragment.mediaUrl %}

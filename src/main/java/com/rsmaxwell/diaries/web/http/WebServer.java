@@ -26,7 +26,6 @@ import com.rsmaxwell.diaries.web.config.AppConfig;
 import com.rsmaxwell.diaries.web.model.DiaryItem;
 import com.rsmaxwell.diaries.web.model.FragmentItem;
 import com.rsmaxwell.diaries.web.model.FragmentPlacement;
-import com.rsmaxwell.diaries.web.model.FragmentType;
 import com.rsmaxwell.diaries.web.model.ImageItem;
 import com.rsmaxwell.diaries.web.model.MarqueeItem;
 import com.rsmaxwell.diaries.web.model.PageItem;
@@ -433,7 +432,7 @@ public final class WebServer implements AutoCloseable {
         text = SPACE.matcher(text).replaceAll(" ").strip();
         if (text.isEmpty()) {
             text = resolved.image().map(ImageItem::caption).filter(caption -> caption != null && !caption.isBlank())
-                    .orElse(resolved.fragment().effectiveType() == FragmentType.IMAGE ? "Image" : "");
+                    .orElse(resolved.fragment().hasImage() ? "Image" : "");
         }
         return text.length() > 140 ? text.substring(0, 140).strip() + "…" : text;
     }
@@ -546,22 +545,17 @@ public final class WebServer implements AutoCloseable {
             Map<String, Object> view = new LinkedHashMap<>();
             view.put("id", fragment.id());
             view.put("html", sanitizer.sanitize(fragment.text(), null));
-            view.put("fragmentType", fragmentTypeName(fragment));
+            view.put("hasImage", fragment.hasImage());
             view.put("mediaUrl", null);
             view.put("mediaUnavailableText", null);
-            if (fragment.effectiveType() == FragmentType.IMAGE) {
-                if (fragment.imageId() == null) {
-                    view.put("mediaUnavailableText", "No image selected");
-                } else {
-                    snapshot.imageById(fragment.imageId()).ifPresentOrElse(image -> {
-                        view.put("mediaUrl", imageUrlBuilder.catalogueImageUrl(image.relativePath()));
-                        view.put("mediaAltText", image.altText());
-                        view.put("mediaCaption", image.caption());
-                        view.put("imageLinkUrl", ImageLinkUrlPolicy.safeUrl(fragment.imageLinkUrl()));
-                    }, () -> view.put("mediaUnavailableText", "Image unavailable"));
-                }
-            } else if (fragment.effectiveType() == FragmentType.UNKNOWN) {
-                view.put("mediaUnavailableText", "Unsupported fragment type");
+            // 0093-CHG: show the image block whenever the fragment references an Image.
+            if (fragment.hasImage()) {
+                snapshot.imageById(fragment.imageId()).ifPresentOrElse(image -> {
+                    view.put("mediaUrl", imageUrlBuilder.catalogueImageUrl(image.relativePath()));
+                    view.put("mediaAltText", image.altText());
+                    view.put("mediaCaption", image.caption());
+                    view.put("imageLinkUrl", ImageLinkUrlPolicy.safeUrl(fragment.imageLinkUrl()));
+                }, () -> view.put("mediaUnavailableText", "Image unavailable"));
             }
             return view;
         }).toList();
@@ -629,15 +623,12 @@ public final class WebServer implements AutoCloseable {
      */
     Map<String, Object> fragmentMediaView(ResolvedFragment resolved) {
         FragmentItem fragment = resolved.fragment();
-        FragmentType effectiveType = fragment.effectiveType();
         Map<String, Object> view = new LinkedHashMap<>();
 
-        view.put("fragmentType", fragmentTypeName(fragment));
+        // 0093-CHG: one fragment kind; media follows from what the fragment holds.
+        view.put("hasImage", fragment.hasImage());
         view.put("mediaState", resolved.mediaState().name());
-        view.put("hasMarquee",
-                (effectiveType == FragmentType.TEXT || effectiveType == FragmentType.MARQUEE
-                        || effectiveType == FragmentType.IMAGE)
-                        && resolved.marquee().isPresent());
+        view.put("hasMarquee", resolved.marquee().isPresent());
         view.put("sourcePageUrl", urls.page(resolved.diary().id(), resolved.page().id())
                 + "#fragment-" + fragment.id());
         view.put("imageLinkUrl", null);
@@ -648,10 +639,9 @@ public final class WebServer implements AutoCloseable {
         view.put("mediaHeight", null);
         view.put("mediaUnavailableText", unavailableMediaText(resolved.mediaState()));
 
-        if (effectiveType == FragmentType.IMAGE
-                && resolved.mediaState() == ResolvedFragment.MediaState.AVAILABLE) {
+        if (resolved.mediaState() == ResolvedFragment.MediaState.AVAILABLE) {
             ImageItem image = resolved.image().orElseThrow(() -> new IllegalStateException(
-                    "AVAILABLE IMAGE fragment has no resolved Image metadata: " + fragment.id()));
+                    "AVAILABLE fragment has no resolved Image metadata: " + fragment.id()));
             view.put("mediaUrl", imageUrlBuilder.catalogueImageUrl(image.relativePath()));
             // Links only exist on resolved, displayed catalogue Images. The
             // existing file fallback is intentionally not wrapped in this URL.
@@ -665,18 +655,9 @@ public final class WebServer implements AutoCloseable {
         return view;
     }
 
-    private static String fragmentTypeName(FragmentItem fragment) {
-        if (fragment.type() == FragmentType.UNKNOWN) {
-            return fragment.rawType();
-        }
-        return fragment.effectiveType().name();
-    }
-
     private static String unavailableMediaText(ResolvedFragment.MediaState state) {
         return switch (state) {
-            case NO_SELECTION -> "No image selected";
             case MISSING_METADATA, INVALID_METADATA -> "Image unavailable";
-            case UNSUPPORTED_TYPE -> "Unsupported fragment type";
             case NOT_APPLICABLE, AVAILABLE -> null;
         };
     }

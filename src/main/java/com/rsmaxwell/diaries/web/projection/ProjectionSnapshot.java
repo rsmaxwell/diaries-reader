@@ -15,7 +15,6 @@ import java.util.TreeSet;
 import com.rsmaxwell.diaries.web.model.DiaryItem;
 import com.rsmaxwell.diaries.web.model.FragmentItem;
 import com.rsmaxwell.diaries.web.model.FragmentPlacement;
-import com.rsmaxwell.diaries.web.model.FragmentType;
 import com.rsmaxwell.diaries.web.model.ImageItem;
 import com.rsmaxwell.diaries.web.model.MarqueeItem;
 import com.rsmaxwell.diaries.web.model.PageItem;
@@ -150,21 +149,12 @@ public final class ProjectionSnapshot {
         int fragmentsWithoutPageId = 0;
         int fragmentsWithMissingPage = 0;
         int fragmentPagesWithoutDiary = 0;
-        int fragmentsWithUnknownType = 0;
-        int marqueeFragmentsWithoutMarquee = 0;
-        int marqueeFragmentsWithImage = 0;
-        int imageFragmentsWithMarquee = 0;
-        int imageFragmentsWithoutImage = 0;
         int imagesReferencedButMissing = 0;
         int imagesReferencedButInvalid = 0;
         int inconsistentLinks = 0;
         int inconsistentPages = 0;
-        int legacyTypeFallbacks = 0;
 
         for (FragmentItem fragment : state.fragments.values()) {
-            if (fragment.type() == null) {
-                legacyTypeFallbacks++;
-            }
             if (fragment.placement() != FragmentPlacement.DATED) {
                 if (fragment.diaryId() == null && fragment.pageId() == null && fragment.marqueeId() == null) {
                     annual.computeIfAbsent(new DiaryYearPlacementKey(
@@ -194,70 +184,36 @@ public final class ProjectionSnapshot {
             ImageItem image = null;
             ResolvedFragment.MediaState mediaState;
 
-            switch (fragment.effectiveType()) {
-                case MARQUEE, TEXT -> {
-                    mediaState = ResolvedFragment.MediaState.NOT_APPLICABLE;
-                    if (fragment.imageId() != null) {
-                        marqueeFragmentsWithImage++;
-                    }
-                    MarqueeItem matchingMarquee = linkedMarquees.stream()
-                            .filter(value -> value.pageId() == fragment.pageId())
-                            .findFirst()
-                            .orElse(null);
-                    if (matchingMarquee == null) {
-                        if (fragment.effectiveType() == com.rsmaxwell.diaries.web.model.FragmentType.MARQUEE) {
-                            marqueeFragmentsWithoutMarquee++;
-                        }
-                    } else {
-                        marquee = matchingMarquee;
-                        fragmentByMarquee.put(matchingMarquee.id(), fragment);
-                    }
-                    if (linkedMarquees.stream().anyMatch(value -> value.pageId() != fragment.pageId())) {
-                        inconsistentPages++;
-                    }
-                    inconsistentLinks += compatibilityPointerAnomaly(fragment, state.marquees) ? 1 : 0;
-                }
-                case IMAGE -> {
-                    // 0051: IMAGE may own a Page-consistent Marquee. Keep IMAGE and
-                    // Marquee hydration independent; never reject based on arrival order.
-                    MarqueeItem matchingMarquee = linkedMarquees.stream()
-                            .filter(value -> value.pageId() == fragment.pageId())
-                            .findFirst().orElse(null);
-                    if (matchingMarquee != null) {
-                        marquee = matchingMarquee;
-                        fragmentByMarquee.put(marquee.id(), fragment);
-                        imageFragmentsWithMarquee++; // compatibility metric now counts valid linked IMAGEs
-                    }
-                    if (linkedMarquees.stream().anyMatch(value -> value.pageId() != fragment.pageId())) {
-                        inconsistentPages++;
-                    }
-                    if (linkedMarquees.size() > 1) inconsistentLinks++;
-                    inconsistentLinks += compatibilityPointerAnomaly(fragment, state.marquees) ? 1 : 0;
+            // 0093-CHG: one fragment kind. The Marquee and the catalogue Image are
+            // independent and optional; hydration never depends on arrival order.
+            MarqueeItem matchingMarquee = linkedMarquees.stream()
+                    .filter(value -> value.pageId() == fragment.pageId())
+                    .findFirst().orElse(null);
+            if (matchingMarquee != null) {
+                marquee = matchingMarquee;
+                fragmentByMarquee.put(marquee.id(), fragment);
+            }
+            if (linkedMarquees.stream().anyMatch(value -> value.pageId() != fragment.pageId())) {
+                inconsistentPages++;
+            }
+            if (linkedMarquees.size() > 1) inconsistentLinks++;
+            inconsistentLinks += compatibilityPointerAnomaly(fragment, state.marquees) ? 1 : 0;
 
-                    if (fragment.imageId() == null) {
-                        imageFragmentsWithoutImage++;
-                        mediaState = ResolvedFragment.MediaState.NO_SELECTION;
+            if (fragment.imageId() == null) {
+                mediaState = ResolvedFragment.MediaState.NOT_APPLICABLE;
+            } else {
+                image = state.images.get(fragment.imageId());
+                if (image == null) {
+                    if (state.invalidImageIds.contains(fragment.imageId())) {
+                        imagesReferencedButInvalid++;
+                        mediaState = ResolvedFragment.MediaState.INVALID_METADATA;
                     } else {
-                        image = state.images.get(fragment.imageId());
-                        if (image == null) {
-                            if (state.invalidImageIds.contains(fragment.imageId())) {
-                                imagesReferencedButInvalid++;
-                                mediaState = ResolvedFragment.MediaState.INVALID_METADATA;
-                            } else {
-                                imagesReferencedButMissing++;
-                                mediaState = ResolvedFragment.MediaState.MISSING_METADATA;
-                            }
-                        } else {
-                            mediaState = ResolvedFragment.MediaState.AVAILABLE;
-                        }
+                        imagesReferencedButMissing++;
+                        mediaState = ResolvedFragment.MediaState.MISSING_METADATA;
                     }
+                } else {
+                    mediaState = ResolvedFragment.MediaState.AVAILABLE;
                 }
-                case UNKNOWN -> {
-                    fragmentsWithUnknownType++;
-                    mediaState = ResolvedFragment.MediaState.UNSUPPORTED_TYPE;
-                    // Unknown explicit types retain Page/text chronology only. Do not infer media.
-                }
-                default -> throw new IllegalStateException("Unhandled Fragment type " + fragment.effectiveType());
             }
 
             ResolvedFragment resolved = new ResolvedFragment(
@@ -307,17 +263,10 @@ public final class ProjectionSnapshot {
                 fragmentsWithMissingPage,
                 fragmentPagesWithoutDiary,
                 fragmentsWithoutPageId + fragmentsWithMissingPage,
-                fragmentsWithUnknownType,
-                marqueeFragmentsWithoutMarquee,
-                marqueeFragmentsWithImage,
-                imageFragmentsWithMarquee,
-                imageFragmentsWithoutImage,
                 imagesReferencedButMissing,
                 imagesReferencedButInvalid,
                 inconsistentLinks,
-                inconsistentPages,
-                0, // deprecated compatibility field: IMAGE is supported from Step 6 onward
-                legacyTypeFallbacks);
+                inconsistentPages);
 
         return new ProjectionSnapshot(
                 generation,

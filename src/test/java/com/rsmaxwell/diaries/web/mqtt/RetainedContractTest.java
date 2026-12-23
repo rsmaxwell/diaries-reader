@@ -19,7 +19,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rsmaxwell.diaries.web.model.DiaryItem;
 import com.rsmaxwell.diaries.web.model.FragmentItem;
 import com.rsmaxwell.diaries.web.model.FragmentPlacement;
-import com.rsmaxwell.diaries.web.model.FragmentType;
 import com.rsmaxwell.diaries.web.model.ImageItem;
 import com.rsmaxwell.diaries.web.model.MarqueeItem;
 import com.rsmaxwell.diaries.web.model.PageItem;
@@ -121,30 +120,21 @@ class RetainedContractTest {
     }
 
     @Test
-    void decodesTypedLegacyAndUnknownFragmentPayloadsWithoutCoercingUnknownType() throws Exception {
+    void decodesFragmentPayloadsIgnoringAnyOldTypeField() throws Exception {
         ProjectionEvent typedEvent = decoder.decode("diaries/fragments/33", resource("/fixtures/fragment.json"));
         FragmentItem typed = ((ProjectionEvent.UpsertFragment) typedEvent).value();
         assertThat(typed.pageId()).isEqualTo(22);
-        assertThat(typed.type()).isEqualTo(FragmentType.MARQUEE);
-        assertThat(typed.rawType()).isNull();
-        assertThat(typed.effectiveType()).isEqualTo(FragmentType.MARQUEE);
 
         ProjectionEvent legacyEvent = decoder.decode(
                 "diaries/fragments/33", resource("/fixtures/fragment-legacy.json"));
         FragmentItem legacy = ((ProjectionEvent.UpsertFragment) legacyEvent).value();
         assertThat(legacy.pageId()).isNull();
-        assertThat(legacy.type()).isNull();
-        assertThat(legacy.rawType()).isNull();
-        assertThat(legacy.effectiveType()).isEqualTo(FragmentType.MARQUEE);
 
         byte[] future = ("{\"id\":51,\"version\":0,\"year\":2026,\"month\":9,\"day\":2,"
                 + "\"sequence\":1,\"text\":\"future\",\"pageId\":22,\"type\":\"VIDEO\"}")
                 .getBytes(StandardCharsets.UTF_8);
         FragmentItem unknown = ((ProjectionEvent.UpsertFragment)
                 decoder.decode("diaries/fragments/51", future)).value();
-        assertThat(unknown.type()).isEqualTo(FragmentType.UNKNOWN);
-        assertThat(unknown.effectiveType()).isEqualTo(FragmentType.UNKNOWN);
-        assertThat(unknown.rawType()).isEqualTo("VIDEO");
     }
 
     @Test
@@ -154,8 +144,6 @@ class RetainedContractTest {
                 + "\"type\":\"TEXT\",\"marqueeId\":null}").getBytes(StandardCharsets.UTF_8);
         FragmentItem textFragment = ((ProjectionEvent.UpsertFragment)
                 decoder.decode("diaries/fragments/52", payload)).value();
-        assertThat(textFragment.type()).isEqualTo(FragmentType.TEXT);
-        assertThat(textFragment.effectiveType()).isEqualTo(FragmentType.TEXT);
         assertThat(textFragment.marqueeId()).isNull();
     }
 
@@ -167,8 +155,6 @@ class RetainedContractTest {
 
         FragmentItem image = ((ProjectionEvent.UpsertFragment)
                 decoder.decode("diaries/fragments/50", payload)).value();
-        assertThat(image.type()).isEqualTo(FragmentType.IMAGE);
-        assertThat(image.rawType()).isNull();
         assertThat(image.imageId()).isEqualTo(60);
         assertThat(image.marqueeId()).isNull();
     }
@@ -306,7 +292,7 @@ class RetainedContractTest {
     }
 
     @Test
-    void rejectsInvalidPresentFragmentRelationshipsAndNonStringType() {
+    void rejectsInvalidPresentFragmentRelationshipsAndIgnoresAnyOldType() throws Exception {
         assertThatThrownBy(() -> decoder.decode(
                 "diaries/fragments/50",
                 ("{\"id\":50,\"version\":0,\"year\":2026,\"month\":9,\"day\":2,"
@@ -315,13 +301,15 @@ class RetainedContractTest {
                 .hasRootCauseInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("pageId");
 
-        assertThatThrownBy(() -> decoder.decode(
+        // 0093-CHG: the fragment type is gone; any old "type" value, even a non-string, is ignored.
+        FragmentItem ignoredType = ((ProjectionEvent.UpsertFragment) decoder.decode(
                 "diaries/fragments/50",
                 ("{\"id\":50,\"version\":0,\"year\":2026,\"month\":9,\"day\":2,"
-                        + "\"sequence\":1,\"text\":\"invalid type\",\"pageId\":22,\"type\":42}")
-                        .getBytes(StandardCharsets.UTF_8)))
-                .hasRootCauseInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("fragment type");
+                        + "\"sequence\":1,\"text\":\"old type\",\"pageId\":22,\"type\":42}")
+                        .getBytes(StandardCharsets.UTF_8))).value();
+        assertThat(ignoredType.id()).isEqualTo(50L);
+        assertThat(ignoredType.pageId()).isEqualTo(22L);
+        assertThat(ignoredType.text()).isEqualTo("old type");
     }
 
     @Test
@@ -344,9 +332,6 @@ class RetainedContractTest {
                 .getBytes(StandardCharsets.UTF_8);
         FragmentItem legacy = ((ProjectionEvent.UpsertFragment)
                 decoder.decode("diaries/fragments/70", explicitLegacyNull)).value();
-        assertThat(legacy.type()).isNull();
-        assertThat(legacy.rawType()).isNull();
-        assertThat(legacy.effectiveType()).isEqualTo(FragmentType.MARQUEE);
 
         byte[] future = ("{\"id\":71,\"version\":0,\"year\":2026,\"month\":9,\"day\":20,"
                 + "\"sequence\":2,\"text\":\"future\",\"pageId\":22,\"type\":\"VIDEO\","
@@ -354,9 +339,6 @@ class RetainedContractTest {
                 .getBytes(StandardCharsets.UTF_8);
         FragmentItem unknown = ((ProjectionEvent.UpsertFragment)
                 decoder.decode("diaries/fragments/71", future)).value();
-        assertThat(unknown.type()).isEqualTo(FragmentType.UNKNOWN);
-        assertThat(unknown.rawType()).isEqualTo("VIDEO");
-        assertThat(unknown.effectiveType()).isEqualTo(FragmentType.UNKNOWN);
         assertThat(unknown.imageId()).isEqualTo(60L);
     }
 

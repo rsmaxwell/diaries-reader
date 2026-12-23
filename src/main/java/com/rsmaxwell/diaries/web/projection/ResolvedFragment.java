@@ -17,13 +17,12 @@ public record ResolvedFragment(
         PageItem page,
         DiaryItem diary) {
 
+    /** 0093-CHG: NOT_APPLICABLE means the fragment has no catalogue Image. */
     public enum MediaState {
         NOT_APPLICABLE,
-        NO_SELECTION,
         AVAILABLE,
         MISSING_METADATA,
-        INVALID_METADATA,
-        UNSUPPORTED_TYPE
+        INVALID_METADATA
     }
 
     public ResolvedFragment {

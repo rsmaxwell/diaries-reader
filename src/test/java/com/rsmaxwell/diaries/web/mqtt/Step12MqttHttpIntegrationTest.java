@@ -101,7 +101,7 @@ class Step12MqttHttpIntegrationTest {
                             "\"status\":\"UP\"", "\"fragments\":3", "\"images\":1");
                     assertThat(http(web, "/2026/09/03/35").body()).contains(
                             "data-reader-fragment=\"35\"",
-                            "data-fragment-type=\"IMAGE\"",
+                            "data-has-image=\"true\"",
                             "data-media-state=\"AVAILABLE\"",
                             "Detail from the source page");
 
@@ -299,7 +299,7 @@ class Step12MqttHttpIntegrationTest {
                             "\"images\":85");
                     assertThat(http(web, "/2026/09/02/12270").body()).contains(
                             "data-reader-fragment=\"12270\"",
-                            "data-fragment-type=\"IMAGE\"",
+                            "data-has-image=\"true\"",
                             "data-media-state=\"AVAILABLE\"");
                 }
             } finally {

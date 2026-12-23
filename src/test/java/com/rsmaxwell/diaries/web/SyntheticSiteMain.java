@@ -15,7 +15,6 @@ import com.rsmaxwell.diaries.web.config.AppConfig;
 import com.rsmaxwell.diaries.web.http.WebServer;
 import com.rsmaxwell.diaries.web.model.ImageItem;
 import com.rsmaxwell.diaries.web.model.FragmentItem;
-import com.rsmaxwell.diaries.web.model.FragmentType;
 import com.rsmaxwell.diaries.web.model.MarqueeItem;
 import com.rsmaxwell.diaries.web.model.RectangleItem;
 import com.rsmaxwell.diaries.web.projection.ProjectionEvent;
@@ -102,7 +101,7 @@ public final class SyntheticSiteMain {
             projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(
                     fragmentId, 0, 2026, 9, days[i], BigDecimal.valueOf(fragmentId),
                     "<p>Scattered source region " + (i + 1) + " (synthetic example)</p>",
-                    22L, FragmentType.MARQUEE, null, marqueeId))).join();
+                    22L, null, marqueeId))).join();
             int[] r = rectangles[i];
             projection.accept(new ProjectionEvent.UpsertMarquee(new MarqueeItem(
                     marqueeId, 0, 22, fragmentId,
@@ -123,7 +122,7 @@ public final class SyntheticSiteMain {
             projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(
                     fragmentId, 0, 2026, 9, secondPageDays[i], BigDecimal.valueOf(fragmentId),
                     "<p>Scattered page 002 region " + (i + 1) + " (synthetic example)</p>",
-                    23L, FragmentType.MARQUEE, null, marqueeId))).join();
+                    23L, null, marqueeId))).join();
             int[] r = secondPageRectangles[i];
             projection.accept(new ProjectionEvent.UpsertMarquee(new MarqueeItem(
                     marqueeId, 0, 23, fragmentId,

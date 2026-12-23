@@ -15,7 +15,6 @@ import com.rsmaxwell.diaries.web.TestData;
 import com.rsmaxwell.diaries.web.buildinfo.BuildInfo;
 import com.rsmaxwell.diaries.web.model.MarqueeItem;
 import com.rsmaxwell.diaries.web.model.FragmentItem;
-import com.rsmaxwell.diaries.web.model.FragmentType;
 import com.rsmaxwell.diaries.web.model.ImageItem;
 import com.rsmaxwell.diaries.web.model.RectangleItem;
 import com.rsmaxwell.diaries.web.projection.ProjectionEvent;
@@ -175,7 +174,7 @@ class WebServerTest {
                     86, 0, 85, "second page", java.math.BigDecimal.ONE, "jpg", 1000, 1000))).join();
             projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(
                     87, 0, 2026, 9, 1, java.math.BigDecimal.ONE, "<p>Second volume entry</p>",
-                    86L, FragmentType.TEXT, null, null))).join();
+                    86L, null, null))).join();
             server.start();
             HttpResponse<String> day = get(server, "/reader/2026/09/01");
             assertThat(day.statusCode()).isEqualTo(200);
@@ -198,11 +197,11 @@ class WebServerTest {
         try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
             projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(
                     88, 0, 2026, null, null, java.math.BigDecimal.ONE, "<p>Year preamble</p>",
-                    null, FragmentType.TEXT, null, null, null, null, null,
+                    null, null, null, null, null,
                     com.rsmaxwell.diaries.web.model.FragmentPlacement.PREAMBLE))).join();
             projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(
                     89, 0, 2027, null, null, java.math.BigDecimal.ONE, "<p>Annual-only</p>",
-                    null, FragmentType.TEXT, null, null, null, null, null,
+                    null, null, null, null, null,
                     com.rsmaxwell.diaries.web.model.FragmentPlacement.EPILOGUE))).join();
             server.start();
             assertThat(get(server, "/reader/").body()).contains("/reader/2027");
@@ -246,14 +245,14 @@ class WebServerTest {
         try (ProjectionService projection = TestData.readyProjection(); WebServer server = server(projection)) {
             projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(
                     183001, 0, 1830, 1, 31, java.math.BigDecimal.ONE, "<p>January 1830</p>",
-                    22L, FragmentType.TEXT, null, null))).join();
+                    22L, null, null))).join();
             projection.accept(new ProjectionEvent.UpsertDiary(new com.rsmaxwell.diaries.web.model.DiaryItem(
                     1830, 0, "Diary 1830", java.math.BigDecimal.TEN))).join();
             projection.accept(new ProjectionEvent.UpsertPage(new com.rsmaxwell.diaries.web.model.PageItem(
                     183002, 0, 1830, "February page", java.math.BigDecimal.ONE, "jpg", 1000, 1000))).join();
             projection.accept(new ProjectionEvent.UpsertFragment(new FragmentItem(
                     183003, 0, 1830, 2, 1, java.math.BigDecimal.ONE, "<p>February 1830</p>",
-                    183002L, FragmentType.TEXT, null, null))).join();
+                    183002L, null, null))).join();
             server.start();
             HttpResponse<String> january = get(server, "/reader/1830/01");
             HttpResponse<String> february = get(server, "/reader/1830/02");
@@ -370,12 +369,12 @@ class WebServerTest {
             Map<String, Object> invalid = server.fragmentMediaView(
                     projection.snapshot().resolveFragment(40).orElseThrow());
 
-            assertThat(marquee).containsEntry("fragmentType", "MARQUEE")
+            assertThat(marquee).containsEntry("hasImage", false)
                     .containsEntry("mediaState", "NOT_APPLICABLE")
                     .containsEntry("hasMarquee", true)
                     .containsEntry("mediaUrl", null)
                     .containsEntry("mediaUnavailableText", null);
-            assertThat(first).containsEntry("fragmentType", "IMAGE")
+            assertThat(first).containsEntry("hasImage", true)
                     .containsEntry("mediaState", "AVAILABLE")
                     .containsEntry("hasMarquee", true)
                     .containsEntry("imageLinkUrl", "https://maps.example.test/a?x=1&y=2#selection")
@@ -389,21 +388,22 @@ class WebServerTest {
             assertThat(second).containsEntry("mediaUrl", first.get("mediaUrl"))
                     .containsEntry("mediaCaption", first.get("mediaCaption"))
                     .containsEntry("imageLinkUrl", null);
-            assertThat(missing).containsEntry("fragmentType", "IMAGE")
+            assertThat(missing).containsEntry("hasImage", true)
                     .containsEntry("mediaState", "MISSING_METADATA")
                     .containsEntry("hasMarquee", false)
                     .containsEntry("mediaUrl", null)
                     .containsEntry("mediaUnavailableText", "Image unavailable");
-            assertThat(unknown).containsEntry("fragmentType", "AUDIO")
-                    .containsEntry("mediaState", "UNSUPPORTED_TYPE")
+            // 0093-CHG: a fragment without an Image simply has no media block.
+            assertThat(unknown).containsEntry("hasImage", false)
+                    .containsEntry("mediaState", "NOT_APPLICABLE")
                     .containsEntry("hasMarquee", false)
                     .containsEntry("mediaUrl", null)
-                    .containsEntry("mediaUnavailableText", "Unsupported fragment type");
-            assertThat(noSelection).containsEntry("fragmentType", "IMAGE")
-                    .containsEntry("mediaState", "NO_SELECTION")
+                    .containsEntry("mediaUnavailableText", null);
+            assertThat(noSelection).containsEntry("hasImage", false)
+                    .containsEntry("mediaState", "NOT_APPLICABLE")
                     .containsEntry("mediaUrl", null)
-                    .containsEntry("mediaUnavailableText", "No image selected");
-            assertThat(invalid).containsEntry("fragmentType", "IMAGE")
+                    .containsEntry("mediaUnavailableText", null);
+            assertThat(invalid).containsEntry("hasImage", true)
                     .containsEntry("mediaState", "INVALID_METADATA")
                     .containsEntry("hasMarquee", false)
                     .containsEntry("mediaUrl", null)

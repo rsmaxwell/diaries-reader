@@ -6,7 +6,6 @@ import java.time.Duration;
 import com.rsmaxwell.diaries.web.config.AppConfig;
 import com.rsmaxwell.diaries.web.model.DiaryItem;
 import com.rsmaxwell.diaries.web.model.FragmentItem;
-import com.rsmaxwell.diaries.web.model.FragmentType;
 import com.rsmaxwell.diaries.web.model.ImageItem;
 import com.rsmaxwell.diaries.web.model.MarqueeItem;
 import com.rsmaxwell.diaries.web.model.PageItem;
@@ -29,7 +28,7 @@ public final class TestData {
     public static FragmentItem fragment() {
         return new FragmentItem(
                 33, 4, 2026, 9, 1, new BigDecimal("3.5"),
-                "<p>A diary entry<script>alert(1)</script></p>", 22L, FragmentType.MARQUEE, null, 44L);
+                "<p>A diary entry<script>alert(1)</script></p>", 22L, null, 44L);
     }
 
     public static MarqueeItem marquee() {
@@ -105,13 +104,14 @@ public final class TestData {
     public static FragmentItem imageFragment(long id, int day, Long imageId, String text) {
         return new FragmentItem(
                 id, 0, 2026, 9, day, new BigDecimal(id + ".0"), text,
-                22L, FragmentType.IMAGE, imageId, null);
+                22L, imageId, null);
     }
 
+    /** 0093-CHG: there is no fragment type; a formerly unknown type is now an ordinary fragment. */
     public static FragmentItem unknownFragment(long id, int day, String rawType, String text) {
         return new FragmentItem(
                 id, 0, 2026, 9, day, new BigDecimal(id + ".0"), text,
-                22L, FragmentType.UNKNOWN, rawType, null, null);
+                22L, null, null);
     }
 
     public static ProjectionService readyMixedMediaProjection() {
@@ -119,11 +119,11 @@ public final class TestData {
         service.accept(new ProjectionEvent.UpsertImage(catalogueImage())).join();
         service.accept(new ProjectionEvent.UpsertFragment(
                 new FragmentItem(35, 0, 2026, 9, 3, new BigDecimal("35.0"),
-                        "<p>Shared image one</p>", 22L, FragmentType.IMAGE, null, 60L, 46L,
+                        "<p>Shared image one</p>", 22L, 60L, 46L,
                         "https://maps.example.test/a?x=1&y=2#selection"))).join();
         service.accept(new ProjectionEvent.UpsertFragment(
                 new FragmentItem(36, 0, 2026, 9, 4, new BigDecimal("36.0"),
-                        "<p>Shared image two</p>", 22L, FragmentType.IMAGE, null, 60L, null,
+                        "<p>Shared image two</p>", 22L, 60L, null,
                         "javascript:alert(1)"))).join();
         service.accept(new ProjectionEvent.UpsertFragment(
                 imageFragment(37, 5, 61L, "<p>Missing image metadata</p>"))).join();
@@ -167,11 +167,11 @@ public final class TestData {
                 new PageItem(24, 1, 11, "page 003", new BigDecimal("4.0"), "jpg", 1200, 800))).join();
         service.accept(new ProjectionEvent.UpsertFragment(
                 new FragmentItem(32, 1, 2026, 8, 31, new BigDecimal("1.0"),
-                        "<p>An earlier entry</p>", 22L, FragmentType.MARQUEE, null, 43L))).join();
+                        "<p>An earlier entry</p>", 22L, null, 43L))).join();
         service.accept(new ProjectionEvent.UpsertFragment(fragment())).join();
         service.accept(new ProjectionEvent.UpsertFragment(
                 new FragmentItem(34, 1, 2026, 9, 2, new BigDecimal("4.0"),
-                        "<p>A later entry</p>", 23L, FragmentType.MARQUEE, null, 45L))).join();
+                        "<p>A later entry</p>", 23L, null, 45L))).join();
         service.accept(new ProjectionEvent.UpsertMarquee(
                 new MarqueeItem(43, 1, 22, 32, new RectangleItem(5, 10, 100, 75)))).join();
         service.accept(new ProjectionEvent.UpsertMarquee(marquee())).join();

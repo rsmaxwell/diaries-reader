@@ -21,7 +21,6 @@ import org.junit.jupiter.api.Test;
 
 import com.rsmaxwell.diaries.web.model.FragmentItem;
 import com.rsmaxwell.diaries.web.model.FragmentPlacement;
-import com.rsmaxwell.diaries.web.model.FragmentType;
 import com.rsmaxwell.diaries.web.model.ImageItem;
 import com.rsmaxwell.diaries.web.model.MarqueeItem;
 import com.rsmaxwell.diaries.web.model.PageItem;
@@ -33,13 +32,13 @@ class ProjectionServiceTest {
     @Test
     void indexesYearLevelPreambleAndEpilogueWithoutAFalseMissingPageError() {
         FragmentItem intro2 = new FragmentItem(102, 0, 2026, null, null,
-                new BigDecimal("2"), "Intro two", null, FragmentType.TEXT, null,
+                new BigDecimal("2"), "Intro two", null,
                 null, null, null, null, FragmentPlacement.PREAMBLE);
         FragmentItem intro1 = new FragmentItem(101, 0, 2026, null, null,
-                new BigDecimal("1"), "Intro one", null, FragmentType.TEXT, null,
+                new BigDecimal("1"), "Intro one", null,
                 null, null, null, null, FragmentPlacement.PREAMBLE);
         FragmentItem ending = new FragmentItem(103, 0, 2026, null, null,
-                BigDecimal.ONE, "Ending", null, FragmentType.TEXT, null,
+                BigDecimal.ONE, "Ending", null,
                 null, null, null, null, FragmentPlacement.EPILOGUE);
         try (ProjectionService service = service()) {
             startReplay(service, List.of(
@@ -85,9 +84,9 @@ class ProjectionServiceTest {
     @Test
     void sortsNumericallyThenByIdAndPublishesImmutableSnapshots() {
         FragmentItem firstById = new FragmentItem(31, 0, 2026, 9, 1,
-                new BigDecimal("2.00"), "one", 22L, FragmentType.MARQUEE, null, 41L);
+                new BigDecimal("2.00"), "one", 22L, null, 41L);
         FragmentItem lowerSequence = new FragmentItem(32, 0, 2026, 9, 1,
-                new BigDecimal("1.9"), "two", 22L, FragmentType.MARQUEE, null, 42L);
+                new BigDecimal("1.9"), "two", 22L, null, 42L);
         var marquee31 = new com.rsmaxwell.diaries.web.model.MarqueeItem(
                 41, 0, 22, 31, marquee().rectangle());
         var marquee32 = new com.rsmaxwell.diaries.web.model.MarqueeItem(
@@ -154,7 +153,7 @@ class ProjectionServiceTest {
     void imageStorageIsIndependentOfImageFragmentArrivalOrder() {
         ImageItem image = image(60, 0, "Shared image");
         FragmentItem imageFragment = new FragmentItem(53, 0, 2026, 9, 11, BigDecimal.ONE,
-                "image fragment", 22L, FragmentType.IMAGE, 60L, null);
+                "image fragment", 22L, 60L, null);
 
         for (List<ProjectionEvent> order : List.of(
                 List.<ProjectionEvent>of(new ProjectionEvent.UpsertImage(image),
@@ -180,7 +179,7 @@ class ProjectionServiceTest {
     void imageTombstoneBeforeLaterFragmentReferenceDoesNotResurrectMetadata() {
         ImageItem image = image(60, 0, "Removed before reference");
         FragmentItem imageFragment = new FragmentItem(54, 0, 2026, 9, 12, BigDecimal.ONE,
-                "later reference", 22L, FragmentType.IMAGE, 60L, null);
+                "later reference", 22L, 60L, null);
 
         try (ProjectionService service = service()) {
             startReplay(service, List.of(
@@ -241,7 +240,7 @@ class ProjectionServiceTest {
     void keepsPageOwnedMarqueeFragmentInChronologyWhenMarqueeIsMissing() {
         FragmentItem withoutMarquee = new FragmentItem(
                 35, 0, 2026, 9, 3, new BigDecimal("1.0"), "no marquee",
-                22L, FragmentType.MARQUEE, null, null);
+                22L, null, null);
 
         try (ProjectionService service = service()) {
             startReplay(service, List.of(
@@ -254,8 +253,6 @@ class ProjectionServiceTest {
             assertThat(service.snapshot().fragmentsForDay(11, withoutMarquee.date()))
                     .extracting(FragmentItem::id)
                     .containsExactly(35L);
-            assertThat(service.snapshot().relationshipDiagnostics().marqueeFragmentsWithoutMarquee())
-                    .isEqualTo(1);
         }
     }
 
@@ -263,7 +260,7 @@ class ProjectionServiceTest {
     void explicitTextWithoutMarqueeIsValidAndRemainsInChronology() {
         FragmentItem text = new FragmentItem(
                 135, 0, 2026, 9, 3, new BigDecimal("1.0"), "editorial note",
-                22L, FragmentType.TEXT, null, null);
+                22L, null, null);
         try (ProjectionService service = service()) {
             startReplay(service, List.of(
                     new ProjectionEvent.UpsertDiary(diary()),
@@ -273,8 +270,6 @@ class ProjectionServiceTest {
             assertThat(service.snapshot().resolveFragment(135).orElseThrow().marquee()).isEmpty();
             assertThat(service.snapshot().fragmentsForDay(11, text.date()))
                     .extracting(FragmentItem::id).containsExactly(135L);
-            assertThat(service.snapshot().relationshipDiagnostics().marqueeFragmentsWithoutMarquee())
-                    .isZero();
         }
     }
 
@@ -282,7 +277,7 @@ class ProjectionServiceTest {
     void fragmentPageOwnershipWinsOverMismatchedMarqueePage() {
         FragmentItem fragment = new FragmentItem(
                 36, 0, 2026, 9, 4, new BigDecimal("1.0"), "mismatch",
-                22L, FragmentType.MARQUEE, null, 46L);
+                22L, null, 46L);
         MarqueeItem wrongPage = new MarqueeItem(46, 0, 23, 36, marquee().rectangle());
 
         try (ProjectionService service = service()) {
@@ -307,7 +302,7 @@ class ProjectionServiceTest {
     void discoversMarqueeByFragmentLinkInsteadOfCompatibilityMarqueeId() {
         FragmentItem fragment = new FragmentItem(
                 37, 0, 2026, 9, 5, new BigDecimal("1.0"), "stale compatibility id",
-                22L, FragmentType.MARQUEE, null, 999L);
+                22L, null, 999L);
         MarqueeItem linked = new MarqueeItem(47, 0, 22, 37, marquee().rectangle());
 
         try (ProjectionService service = service()) {
@@ -330,13 +325,13 @@ class ProjectionServiceTest {
                 null, null, null, null);
         FragmentItem missingPage = new FragmentItem(
                 39, 0, 2026, 9, 7, BigDecimal.ONE, "missing page",
-                999L, FragmentType.MARQUEE, null, null);
+                999L, null, null);
         FragmentItem missingDiary = new FragmentItem(
                 40, 0, 2026, 9, 8, BigDecimal.ONE, "missing diary",
-                23L, FragmentType.MARQUEE, null, null);
+                23L, null, null);
         FragmentItem image = new FragmentItem(
                 41, 0, 2026, 9, 9, BigDecimal.ONE, "future image",
-                22L, FragmentType.IMAGE, 51L, null);
+                22L, 51L, null);
 
         try (ProjectionService service = service()) {
             startReplay(service, List.of(
@@ -355,10 +350,7 @@ class ProjectionServiceTest {
             assertThat(diagnostics.fragmentsWithMissingPage()).isEqualTo(1);
             assertThat(diagnostics.fragmentPagesWithoutDiary()).isEqualTo(1);
             assertThat(diagnostics.fragmentsWithoutPage()).isEqualTo(2);
-            assertThat(diagnostics.imageFragmentsWithoutImage()).isZero();
             assertThat(diagnostics.imagesReferencedButMissing()).isEqualTo(1);
-            assertThat(diagnostics.unsupportedImageFragments()).isZero();
-            assertThat(diagnostics.legacyTypeFallbacks()).isEqualTo(1);
             assertThat(service.snapshot().resolveFragment(38)).isEmpty();
             var resolvedImage = service.snapshot().resolveFragment(41).orElseThrow();
             assertThat(resolvedImage.image()).isEmpty();
@@ -367,10 +359,10 @@ class ProjectionServiceTest {
     }
 
     @Test
-    void unknownExplicitFragmentTypeKeepsOtherwiseValidPageOwnedChronology() {
+    void formerlyUnknownTypedFragmentIsAnOrdinaryPageOwnedFragment() {
         FragmentItem unknown = new FragmentItem(
                 52, 0, 2026, 9, 10, BigDecimal.ONE, "future typed content",
-                22L, FragmentType.UNKNOWN, "VIDEO", null, null);
+                22L, null, null);
 
         try (ProjectionService service = service()) {
             startReplay(service, List.of(
@@ -385,31 +377,30 @@ class ProjectionServiceTest {
             assertThat(service.snapshot().fragmentsForMonth(11, YearMonth.of(2026, 9)))
                     .extracting(resolved -> resolved.fragment().id())
                     .containsExactly(52L);
-            assertThat(service.snapshot().fragmentsById().get(52L).rawType()).isEqualTo("VIDEO");
         }
     }
 
     @Test
-    void resolvesMixedFragmentTypesAndReportsTypeSpecificDiagnostics() {
+    void resolvesFragmentsWithAndWithoutImagesAndMarquees() {
         ImageItem availableImage = image(60, 0, "Available");
         FragmentItem marqueeWithImage = new FragmentItem(
                 61, 0, 2026, 9, 13, new BigDecimal("1.0"), "marquee with illegal image",
-                22L, FragmentType.MARQUEE, 60L, 71L);
+                22L, 60L, 71L);
         FragmentItem imageAvailable = new FragmentItem(
                 62, 0, 2026, 9, 13, new BigDecimal("2.0"), "image available",
-                22L, FragmentType.IMAGE, 60L, 72L);
+                22L, 60L, 72L);
         FragmentItem imageNoSelection = new FragmentItem(
                 63, 0, 2026, 9, 13, new BigDecimal("3.0"), "image no selection",
-                22L, FragmentType.IMAGE, null, null);
+                22L, null, null);
         FragmentItem imageMissing = new FragmentItem(
                 64, 0, 2026, 9, 13, new BigDecimal("4.0"), "image missing",
-                22L, FragmentType.IMAGE, 404L, null);
+                22L, 404L, null);
         FragmentItem unknown = new FragmentItem(
                 65, 0, 2026, 9, 13, new BigDecimal("5.0"), "unknown",
-                22L, FragmentType.UNKNOWN, "VIDEO", 60L, 72L);
+                22L, 60L, 72L);
         FragmentItem imagePointerOnly = new FragmentItem(
                 66, 0, 2026, 9, 13, new BigDecimal("6.0"), "image stale pointer only",
-                22L, FragmentType.IMAGE, 60L, 999L);
+                22L, 60L, 999L);
         MarqueeItem marqueeLink = new MarqueeItem(71, 0, 22, 61, marquee().rectangle());
         MarqueeItem invalidImageLink = new MarqueeItem(72, 0, 22, 62, marquee().rectangle());
 
@@ -427,10 +418,11 @@ class ProjectionServiceTest {
                     new ProjectionEvent.UpsertMarquee(marqueeLink),
                     new ProjectionEvent.UpsertMarquee(invalidImageLink)));
 
+            // 0093-CHG: one fragment kind; Marquee and Image resolve independently.
             var marqueeResolved = service.snapshot().resolveFragment(61).orElseThrow();
             assertThat(marqueeResolved.marquee()).contains(marqueeLink);
-            assertThat(marqueeResolved.image()).isEmpty();
-            assertThat(marqueeResolved.mediaState()).isEqualTo(ResolvedFragment.MediaState.NOT_APPLICABLE);
+            assertThat(marqueeResolved.image()).contains(availableImage);
+            assertThat(marqueeResolved.mediaState()).isEqualTo(ResolvedFragment.MediaState.AVAILABLE);
 
             var availableResolved = service.snapshot().resolveFragment(62).orElseThrow();
             assertThat(availableResolved.marquee()).contains(invalidImageLink);
@@ -439,7 +431,7 @@ class ProjectionServiceTest {
 
             var noSelectionResolved = service.snapshot().resolveFragment(63).orElseThrow();
             assertThat(noSelectionResolved.image()).isEmpty();
-            assertThat(noSelectionResolved.mediaState()).isEqualTo(ResolvedFragment.MediaState.NO_SELECTION);
+            assertThat(noSelectionResolved.mediaState()).isEqualTo(ResolvedFragment.MediaState.NOT_APPLICABLE);
 
             var missingResolved = service.snapshot().resolveFragment(64).orElseThrow();
             assertThat(missingResolved.image()).isEmpty();
@@ -447,17 +439,13 @@ class ProjectionServiceTest {
 
             var unknownResolved = service.snapshot().resolveFragment(65).orElseThrow();
             assertThat(unknownResolved.marquee()).isEmpty();
-            assertThat(unknownResolved.image()).isEmpty();
-            assertThat(unknownResolved.mediaState()).isEqualTo(ResolvedFragment.MediaState.UNSUPPORTED_TYPE);
+            assertThat(unknownResolved.image()).contains(availableImage);
+            assertThat(unknownResolved.mediaState()).isEqualTo(ResolvedFragment.MediaState.AVAILABLE);
 
             var diagnostics = service.snapshot().relationshipDiagnostics();
-            assertThat(diagnostics.fragmentsWithUnknownType()).isEqualTo(1);
-            assertThat(diagnostics.marqueeFragmentsWithImage()).isEqualTo(1);
-            assertThat(diagnostics.imageFragmentsWithMarquee()).isEqualTo(1);
-            assertThat(diagnostics.imageFragmentsWithoutImage()).isEqualTo(1);
             assertThat(diagnostics.imagesReferencedButMissing()).isEqualTo(1);
-            assertThat(diagnostics.inconsistentFragmentMarqueeLinks()).isEqualTo(1);
-            assertThat(diagnostics.unsupportedImageFragments()).isZero();
+            // Fragment 65 points at Marquee 72 (owned by 62) and 66 at a missing Marquee.
+            assertThat(diagnostics.inconsistentFragmentMarqueeLinks()).isEqualTo(2);
 
             assertThat(service.snapshot().fragmentsForDay(11, marqueeWithImage.date()))
                     .extracting(FragmentItem::id)
@@ -471,10 +459,10 @@ class ProjectionServiceTest {
         ImageItem updated = image(60, 1, "Updated shared");
         FragmentItem first = new FragmentItem(
                 76, 0, 2026, 9, 14, new BigDecimal("1.0"), "first",
-                22L, FragmentType.IMAGE, 60L, null);
+                22L, 60L, null);
         FragmentItem second = new FragmentItem(
                 77, 0, 2026, 9, 14, new BigDecimal("2.0"), "second",
-                22L, FragmentType.IMAGE, 60L, null);
+                22L, 60L, null);
 
         try (ProjectionService service = service()) {
             startReplay(service, List.of(
@@ -517,7 +505,7 @@ class ProjectionServiceTest {
     void rejectedImageMetadataIsDistinguishedFromMissingMetadataPerGeneration() {
         FragmentItem referenced = new FragmentItem(
                 78, 0, 2026, 9, 14, BigDecimal.ONE, "invalid image metadata",
-                22L, FragmentType.IMAGE, 60L, null);
+                22L, 60L, null);
         ImageItem valid = image(60, 0, "Valid before malformed replacement");
 
         try (ProjectionService service = service()) {
@@ -553,10 +541,10 @@ class ProjectionServiceTest {
     void laterRelationshipMessagesRepairDiagnosticsWithoutChangingFragmentOwnership() {
         FragmentItem marqueeFragment = new FragmentItem(
                 68, 0, 2026, 9, 15, new BigDecimal("1.0"), "marquee repair",
-                22L, FragmentType.MARQUEE, null, null);
+                22L, null, null);
         FragmentItem imageFragment = new FragmentItem(
                 69, 0, 2026, 9, 15, new BigDecimal("2.0"), "image repair",
-                22L, FragmentType.IMAGE, 60L, null);
+                22L, 60L, null);
         MarqueeItem repairedMarquee = new MarqueeItem(73, 0, 22, 68, marquee().rectangle());
         MarqueeItem invalidImageMarquee = new MarqueeItem(74, 0, 22, 69, marquee().rectangle());
 
@@ -568,8 +556,6 @@ class ProjectionServiceTest {
                     new ProjectionEvent.UpsertFragment(imageFragment),
                     new ProjectionEvent.UpsertMarquee(invalidImageMarquee)));
 
-            assertThat(service.snapshot().relationshipDiagnostics().marqueeFragmentsWithoutMarquee()).isEqualTo(1);
-            assertThat(service.snapshot().relationshipDiagnostics().imageFragmentsWithMarquee()).isEqualTo(1);
             assertThat(service.snapshot().relationshipDiagnostics().imagesReferencedButMissing()).isEqualTo(1);
             assertThat(service.snapshot().resolveFragment(69).orElseThrow().marquee()).contains(invalidImageMarquee);
 
@@ -577,8 +563,6 @@ class ProjectionServiceTest {
             service.accept(new ProjectionEvent.UpsertImage(image(60, 0, "Repaired image"))).join();
             service.accept(new ProjectionEvent.Tombstone(EntityType.MARQUEE, 74)).join();
 
-            assertThat(service.snapshot().relationshipDiagnostics().marqueeFragmentsWithoutMarquee()).isZero();
-            assertThat(service.snapshot().relationshipDiagnostics().imageFragmentsWithMarquee()).isZero();
             assertThat(service.snapshot().relationshipDiagnostics().imagesReferencedButMissing()).isZero();
             assertThat(service.snapshot().resolveFragment(68).orElseThrow().marquee()).contains(repairedMarquee);
             assertThat(service.snapshot().resolveFragment(69).orElseThrow().mediaState())
@@ -591,27 +575,27 @@ class ProjectionServiceTest {
     void step11DistinguishesEveryDegradedRelationshipStateWithoutDroppingValidPageOwnedRows() {
         ImageItem available = image(60, 0, "Available");
         FragmentItem withoutPageId = new FragmentItem(80, 0, 2026, 9, 17, BigDecimal.ONE,
-                "no page id", null, FragmentType.IMAGE, 60L, null);
+                "no page id", null, 60L, null);
         FragmentItem missingPage = new FragmentItem(81, 0, 2026, 9, 17, new BigDecimal("2"),
-                "missing page", 999L, FragmentType.IMAGE, 60L, null);
+                "missing page", 999L, 60L, null);
         FragmentItem marqueeMissingRegion = new FragmentItem(82, 0, 2026, 9, 17, new BigDecimal("3"),
-                "marquee no region", 22L, FragmentType.MARQUEE, null, null);
+                "marquee no region", 22L, null, null);
         FragmentItem marqueeWithImage = new FragmentItem(83, 0, 2026, 9, 17, new BigDecimal("4"),
-                "marquee illegal image", 22L, FragmentType.MARQUEE, 60L, null);
+                "marquee illegal image", 22L, 60L, null);
         FragmentItem imageNoSelection = new FragmentItem(84, 0, 2026, 9, 17, new BigDecimal("5"),
-                "image no selection", 22L, FragmentType.IMAGE, null, null);
+                "image no selection", 22L, null, null);
         FragmentItem imageMissingMetadata = new FragmentItem(85, 0, 2026, 9, 17, new BigDecimal("6"),
-                "image missing metadata", 22L, FragmentType.IMAGE, 404L, null);
+                "image missing metadata", 22L, 404L, null);
         FragmentItem imageInvalidMetadata = new FragmentItem(86, 0, 2026, 9, 17, new BigDecimal("7"),
-                "image invalid metadata", 22L, FragmentType.IMAGE, 405L, null);
+                "image invalid metadata", 22L, 405L, null);
         FragmentItem imageWithMarquee = new FragmentItem(87, 0, 2026, 9, 17, new BigDecimal("8"),
-                "image illegal marquee", 22L, FragmentType.IMAGE, 60L, null);
+                "image illegal marquee", 22L, 60L, null);
         FragmentItem unknown = new FragmentItem(88, 0, 2026, 9, 17, new BigDecimal("9"),
-                "future type", 22L, FragmentType.UNKNOWN, "VIDEO", null, null);
+                "future type", 22L, null, null);
         FragmentItem legacy = new FragmentItem(89, 0, 2026, 9, 17, new BigDecimal("10"),
                 "legacy marquee", 22L, null, null, null);
         FragmentItem pageWithoutDiary = new FragmentItem(90, 0, 2026, 9, 17, new BigDecimal("11"),
-                "page without diary", 23L, FragmentType.MARQUEE, null, null);
+                "page without diary", 23L, null, null);
 
         MarqueeItem marqueeFor83 = new MarqueeItem(93, 0, 22, 83, marquee().rectangle());
         MarqueeItem illegalForImage87 = new MarqueeItem(94, 0, 22, 87, marquee().rectangle());
@@ -644,23 +628,17 @@ class ProjectionServiceTest {
             assertThat(diagnostics.fragmentsWithMissingPage()).isEqualTo(1);
             assertThat(diagnostics.fragmentPagesWithoutDiary()).isEqualTo(1);
             assertThat(diagnostics.fragmentsWithoutPage()).isEqualTo(2);
-            assertThat(diagnostics.fragmentsWithUnknownType()).isEqualTo(1);
-            assertThat(diagnostics.marqueeFragmentsWithoutMarquee()).isEqualTo(1);
-            assertThat(diagnostics.marqueeFragmentsWithImage()).isEqualTo(1);
-            assertThat(diagnostics.imageFragmentsWithMarquee()).isEqualTo(1);
-            assertThat(diagnostics.imageFragmentsWithoutImage()).isEqualTo(1);
             assertThat(diagnostics.imagesReferencedButMissing()).isEqualTo(1);
             assertThat(diagnostics.imagesReferencedButInvalid()).isEqualTo(1);
-            assertThat(diagnostics.legacyTypeFallbacks()).isEqualTo(1);
 
             assertThat(snapshot.resolveFragment(80)).isEmpty();
             assertThat(snapshot.resolveFragment(81)).isEmpty();
             assertThat(snapshot.resolveFragment(90)).isEmpty();
             assertThat(snapshot.resolveFragment(82).orElseThrow().mediaState())
                     .isEqualTo(ResolvedFragment.MediaState.NOT_APPLICABLE);
-            assertThat(snapshot.resolveFragment(83).orElseThrow().image()).isEmpty();
+            assertThat(snapshot.resolveFragment(83).orElseThrow().image()).contains(available);
             assertThat(snapshot.resolveFragment(84).orElseThrow().mediaState())
-                    .isEqualTo(ResolvedFragment.MediaState.NO_SELECTION);
+                    .isEqualTo(ResolvedFragment.MediaState.NOT_APPLICABLE);
             assertThat(snapshot.resolveFragment(85).orElseThrow().mediaState())
                     .isEqualTo(ResolvedFragment.MediaState.MISSING_METADATA);
             assertThat(snapshot.resolveFragment(86).orElseThrow().mediaState())
@@ -669,7 +647,7 @@ class ProjectionServiceTest {
                     .isEqualTo(ResolvedFragment.MediaState.AVAILABLE);
             assertThat(snapshot.resolveFragment(87).orElseThrow().marquee()).contains(illegalForImage87);
             assertThat(snapshot.resolveFragment(88).orElseThrow().mediaState())
-                    .isEqualTo(ResolvedFragment.MediaState.UNSUPPORTED_TYPE);
+                    .isEqualTo(ResolvedFragment.MediaState.NOT_APPLICABLE);
             assertThat(snapshot.resolveFragment(89).orElseThrow().marquee()).contains(marqueeForLegacy89);
 
             assertThat(snapshot.fragmentsForDay(11, marqueeMissingRegion.date()))
@@ -682,13 +660,13 @@ class ProjectionServiceTest {
     void mixedTypesPreserveDateSequenceAndIdOrdering() {
         FragmentItem imageSecond = new FragmentItem(
                 72, 0, 2026, 9, 16, new BigDecimal("2.0"), "image second",
-                22L, FragmentType.IMAGE, null, null);
+                22L, null, null);
         FragmentItem unknownFirstHigherId = new FragmentItem(
                 73, 0, 2026, 9, 16, new BigDecimal("1.0"), "unknown first",
-                22L, FragmentType.UNKNOWN, "VIDEO", null, null);
+                22L, null, null);
         FragmentItem marqueeFirstLowerId = new FragmentItem(
                 71, 0, 2026, 9, 16, new BigDecimal("1.0"), "marquee first",
-                22L, FragmentType.MARQUEE, null, 75L);
+                22L, null, 75L);
         MarqueeItem linked = new MarqueeItem(75, 0, 22, 71, marquee().rectangle());
 
         try (ProjectionService service = service()) {
@@ -797,7 +775,7 @@ class ProjectionServiceTest {
             long marqueeId) {
         return new FragmentItem(
                 id, 0, year, month, day, new BigDecimal(sequence), "fragment " + id,
-                page().id(), FragmentType.MARQUEE, null, marqueeId);
+                page().id(), null, marqueeId);
     }
 
     private static MarqueeItem linkedMarquee(long id, long fragmentId) {

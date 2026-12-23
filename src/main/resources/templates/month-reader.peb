@@ -96,7 +96,7 @@
                    data-marquee-x="{{ fragment.x }}" data-marquee-y="{{ fragment.y }}"
                    data-marquee-width="{{ fragment.width }}" data-marquee-height="{{ fragment.height }}"
                    data-fragment-url="{{ fragment.url }}" data-previous-url="{{ fragment.previousUrl }}"
-                   data-next-url="{{ fragment.nextUrl }}" data-fragment-type="{{ fragment.fragmentType }}"
+                   data-next-url="{{ fragment.nextUrl }}" data-has-image="{{ fragment.hasImage }}"
                    data-media-state="{{ fragment.mediaState }}"{% if fragment.selected %} aria-current="true"{% endif %}>
             <div class="fragment__content" data-fragment-selector="{{ fragment.id }}" role="button" tabindex="0"
                  aria-pressed="{% if fragment.selected %}true{% else %}false{% endif %}">
