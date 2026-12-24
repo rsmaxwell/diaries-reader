@@ -1,0 +1,16 @@
+# 0097-CHG: LF in the repository and in working copies, whatever core.autocrlf is set to.
+* text=auto eol=lf
+
+# Windows command scripts need CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.jar binary
+*.dump binary
